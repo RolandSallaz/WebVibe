@@ -1,10 +1,15 @@
 store counter
 
-section
-  small | 01 / COUNTER
-  h1 | Счётчик
-  Readout count={counter.value}
+section.studio animate="fade-up"
+  div.copy
+    small | 01 / 03
+    h1.wv-title | Счётчик
+    p.wv-muted | Меняйте значение на один шаг. Все действия сохраняются в истории до перезагрузки страницы.
+  div.instrument aria-label="Циферблат" role="group"
+    div.dial
+      div.needle aria-hidden="true" data-step={counter.value}
+      Readout count={counter.value}
   div.actions
-    button @click={counter.value--, counter.history.push([++counter.serial, counter.value])} aria-label="Уменьшить" | −
-    button.reset @click={counter.value=0, counter.history.push([++counter.serial, 0])} | Сбросить
-    button.add @click={counter.value++, counter.history.push([++counter.serial, counter.value])} aria-label="Увеличить" | +
+    button.wv-button @click={counter.value--, counter.history.push([++counter.serial, counter.value])} aria-label="Уменьшить" press="scale" | −
+    button.wv-button.reset @click={counter.value=0, counter.history.push([++counter.serial, 0])} press="scale" | Сбросить
+    button.wv-button.wv-primary.add @click={counter.value++, counter.history.push([++counter.serial, counter.value])} aria-label="Увеличить" hover="lift" press="scale" | +

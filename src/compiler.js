@@ -1,16 +1,17 @@
 import { parse } from 'acorn'
 import { emit, validName } from './expressions.js'
+import { effects } from './design.js'
 import { safeURL } from './policy.js'
-const tags = new Set('main header footer section article aside nav div span p h1 h2 h3 h4 h5 h6 ul ol li strong small button output img a label input textarea select option br hr em i b pre code table thead tbody tr th td details summary figure figcaption time progress form fieldset legend'.split(' '))
+const tags = new Set('main header footer section article aside nav div span p h1 h2 h3 h4 h5 h6 ul ol li strong small button output img a label input textarea select option br hr em i b pre code table thead tbody tr th td details summary dialog figure figcaption time progress form fieldset legend'.split(' '))
 const attrsAllowed = new Set('id class title alt role type placeholder value disabled checked hidden readonly required multiple selected width height loading tabindex min max step for lang dir'.split(' '))
 
 const quote = JSON.stringify
 const identifier = /^[a-zA-Z_]\w*$/
 
 // Compile trusted, single-file components into DOM factories.
-export function compile(source, name = 'App', info = {}) {
+export function compile(source, name = 'App', info = {}, audit = false) {
   if (!/^[A-Z]\w*$/.test(name)) throw Error('Invalid component name')
-  let setup = [], bindings = new Map()
+  let setup = [], widgets = [], bindings = new Map()
   const watch = js => setup.push('$effect(()=>{' + js + '})')
   const stack = ['$root'], imports = new Set(), blocks = []
   const routes = {}, stores = [], state = [], computed = []
@@ -30,9 +31,10 @@ export function compile(source, name = 'App', info = {}) {
       const factory = [
         'const ' + b.id + '=$repeat(' + b.parent + ',($root,$item)=>{',
         'const ' + b.id + 'item=$reactive({value:$item})',
-        ...setup, 'return $value=>{' + b.id + 'item.value=$value}', '})'
+        ...setup, ...widgets, 'return $value=>{' + b.id + 'item.value=$value}', '})'
       ].join(';\n')
       setup = b.setup
+      widgets = b.widgets
       bindings = b.bindings
       setup.push(factory)
       watch(b.id + '(' + b.list + ',' + b.key + ')')
@@ -92,7 +94,8 @@ export function compile(source, name = 'App', info = {}) {
     const parent = stack[depth], id = '$n' + index++
     stack.length = depth + 1
     if (/^(if|else|for)( |$)/.test(row)) {
-      const b = { depth, parent, id, setup, bindings, key: '()=>0' }
+      const b = { depth, parent, id, setup, widgets, bindings, key: '()=>0' }
+      widgets = []
       bindings = new Map(bindings)
       if (row.startsWith('if ')) {
         b.condition = expression(row.slice(3))
@@ -138,6 +141,7 @@ export function compile(source, name = 'App', info = {}) {
       if (!tags.has(tag)) fail('WV-S001 Unsupported HTML element: ' + tag)
       setup.push('const ' + id + '=$root.ownerDocument.createElement(' + quote(tag) + ')',
         parent + '.append(' + id + ')')
+      if (audit) setup.push(id + '.dataset.wvLoc=' + quote(name + '.wv:' + line))
       if (classes) setup.push(id + '.className=' + quote(classes.slice(1).replaceAll('.', ' ')))
       if (!text && !/^(img|input|br|hr|meta|link|source|wbr|area|base|col|embed|param|track)$/.test(tag))
         stack.push(id)
@@ -150,6 +154,16 @@ export function compile(source, name = 'App', info = {}) {
       if (!a) fail('Invalid attribute: ' + rest)
       rest = rest.slice(a[0].length)
       const key = a[1] || a[2]
+      if (!component && key==='widget') {
+        if (!['modal','tabs'].includes(a[3])) fail('Unsupported widget')
+        widgets.push('$widget(' + id + ',' + quote(a[3]) + ')')
+        continue
+      }
+      if (!component && Object.hasOwn(effects,key)) {
+        if (!effects[key].includes(a[3])) fail('WV-S004 Invalid motion option: ' + key)
+        setup.push(id + '.setAttribute(' + quote('data-wv-' + key) + ',' + quote(a[3]) + ')')
+        continue
+      }
       if (!component && key === 'bind') {
         const target = a[4]?.match(/^(\w+)(?:\.(\w+))?$/)
         if (!target || !Object.hasOwn(forms,target[1]) || binding ||
@@ -203,13 +217,13 @@ export function compile(source, name = 'App', info = {}) {
     'const $props=$reactive({...$input}),$state=$reactive({})',
     'const $paths=' + quote(Object.keys(routes).filter(p => p !== '*')),
     'function $text(node,value){if(node.textContent!==value) node.textContent=value}',
-    ...setup,
+    ...setup,...widgets,
     'return $next=>$batch(()=>{' + props.map(p => '$props.' + p + '=$next.' + p).join(';') + '})', '}'
   ].join(';\n')
   const prelude = [...imports].map(n => 'import ' + n + ' from "./' + n + '.js"')
   if (info.forms) prelude.push('import {createForm as $createForm,bindForm as $bindForm} from "./forms.js"',
     'import $definitions from "./definitions.js"')
-  prelude.push('import {mount as $mount,repeat as $repeat,read as $read,target as $target,mutate as $mutate,on as $on} from "./runtime.js"',
+  prelude.push('import {mount as $mount,repeat as $repeat,read as $read,target as $target,mutate as $mutate,on as $on,widget as $widget} from "./runtime.js"',
     'import {computed as $computed,reactive as $reactive,effect as $effect,batch as $batch} from "./reactivity.js"',
     'import {attribute as $attr} from "./policy.js"',
     'import $stores from "./stores.js"')

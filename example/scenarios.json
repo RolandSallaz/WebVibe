@@ -1,0 +1,26 @@
+[
+  {
+    "name": "counter-history",
+    "route": "/",
+    "steps": [
+      ["click", ".add"],
+      ["text", "output", "1"],
+      ["click", "nav a[href='#/history']"],
+      ["text", ".record strong", "1"],
+      ["click", ".actions button:last-of-type"],
+      ["text", ".record p", "Пока нет записей"]
+    ]
+  },
+  {
+    "name": "form-errors",
+    "route": "/preview",
+    "steps": [
+      ["click", "button[type=submit]"],
+      ["text", "#title-error", "Введите от 2 до 48 символов"],
+      ["fill", "#title", "WebVibe"],
+      ["fill", "#days", "14"],
+      ["click", "button[type=reset]"],
+      ["value", "#title", ""]
+    ]
+  }
+]

@@ -1,6 +1,6 @@
 {
   "name": "webvibe",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -25,7 +25,10 @@
     "inspect": "node src/cli.js inspect",
     "batch": "node src/cli.js batch",
     "map": "node src/cli.js map",
-    "impact": "node src/cli.js impact"
+    "impact": "node src/cli.js impact",
+    "audit": "node src/cli.js audit",
+    "add": "node src/cli.js add",
+    "verify": "node src/cli.js verify"
   },
   "devDependencies": {
     "acorn-jsx": "5.3.2",
@@ -47,6 +50,8 @@
   ],
   "dependencies": {
     "acorn": "8.19.2",
-    "js-tiktoken": "1.0.21"
+    "axe-core": "4.14.1",
+    "js-tiktoken": "1.0.21",
+    "playwright-core": "1.66.0"
   }
 }

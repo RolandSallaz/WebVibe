@@ -6,7 +6,7 @@ import { snapshot } from './context.js'
 const path = '.ai/cache.json'
 function fingerprint() {
   const hash = createHash('sha256').update(pkg.version)
-  for (const file of ['project','compiler','expressions','policy'])
+  for (const file of ['project','compiler','expressions','policy','design'])
     hash.update(readFileSync(new URL('./' + file + '.js',import.meta.url)))
   return hash.digest('hex')
 }

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import pkg from '../package.json' with {type:'json'}
 
-export function create(name,install=true,github=false) {
+export function create(name,install=true,blank=false) {
   if (!name || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(name) ||
       /^(con|prn|aux|nul|com\d|lpt\d|webvibe|node_modules)$/i.test(name))
     throw Error('Use a new lowercase project name, e.g. my-site')
@@ -12,18 +12,22 @@ export function create(name,install=true,github=false) {
   cpSync(new URL('../AGENTS.md',import.meta.url),name + '/AGENTS.md',{force:false,errorOnExist:true})
   cpSync(new URL('../.ai/skills/',import.meta.url),name + '/.ai/skills',{recursive:true})
   cpSync(fileURLToPath(new URL('../example/',import.meta.url)),name + '/example',
-    {recursive:true,force:false,errorOnExist:true})
+    {recursive:true,force:false,errorOnExist:true,
+      filter:path=>!blank || /(?:^|[\\/])(example|index\.html|theme\.json)[\\/]?$/.test(path)})
+  if (blank) {
+    writeFileSync(name + '/example/App.wv','main.wv-container.wv-stack\n  h1.wv-title | Новый сайт\n')
+    writeFileSync(name + '/example/theme.css','/* Site styles */\n')
+    writeFileSync(name + '/example/scenarios.json','[]\n')
+  }
   const project = {
     name,private:true,type:'module',version:'0.1.0',
-    scripts:{dev:'wv dev',start:'wv preview',check:'wv check',build:'wv build',
+    scripts:{verify:'wv verify',audit:'wv audit',add:'wv add',dev:'wv dev',start:'wv preview',check:'wv check',build:'wv build',
       index:'wv index',context:'wv context',inspect:'wv inspect',batch:'wv batch',
       map:'wv map',impact:'wv impact',tokens:'wv tokens',skill:'wv skill'},
-    devDependencies:{webvibe:github
-      ? 'https://codeload.github.com/RolandSallaz/WebVibe/tar.gz/refs/tags/v' + pkg.version
-      : pkg.version}
+    devDependencies:{webvibe:'https://codeload.github.com/RolandSallaz/WebVibe/tar.gz/refs/tags/v' + pkg.version}
   }
   writeFileSync(name + '/package.json',JSON.stringify(project,null,2) + '\n')
-  writeFileSync(name + '/.gitignore','node_modules/\ndist/\n.env*\n*.log\n.ai/cache*.json\n')
+  writeFileSync(name + '/.gitignore','node_modules/\ndist/\n.wv-audit/\n.env*\n*.log\n.ai/cache*.json\n')
   if (install) {
     const args = ['install','--ignore-scripts','--no-fund','--no-audit']
     const options = {cwd:name,stdio:'inherit',windowsHide:true}

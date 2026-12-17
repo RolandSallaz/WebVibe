@@ -1,16 +1,22 @@
 store counter
 
-section
-  small | 02 / HISTORY
-  h1 | История
-  if counter.history.length
-    ul
-      for entry of counter.history key entry[0]
-        li
-          span | Шаг {entry[0]}
-          strong | {entry[1]}
-    div.actions
-      button.reset @click={counter.history.reverse()} | Развернуть
-      button.reset @click={counter.history=[]} | Очистить
-  else
-    p | Пока нет записей
+section.studio animate="fade-up"
+  div.copy
+    small | 02 / 03
+    h1.wv-title | История
+    p.wv-muted | Каждая запись показывает значение счётчика после изменения.
+  div.record.wv-panel
+    if counter.history.length
+      ul
+        for entry of counter.history key entry[0]
+          li
+            span | Шаг {entry[0]}
+            strong | {entry[1]}
+    else
+      p | Пока нет записей
+  div.actions
+    if counter.history.length
+      button.wv-button.reset @click={counter.history.reverse()} | Развернуть
+      button.wv-button.reset @click={counter.history=[]} | Очистить
+    else
+      a.wv-button href="#/" | К счётчику

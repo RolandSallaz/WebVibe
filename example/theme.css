@@ -1,34 +1,61 @@
-* { box-sizing: border-box }
-body { margin: 0; background: #101315; color: #f5f5ed; font: 18px system-ui, sans-serif }
-#app { min-height: 100svh; display: grid; place-items: center }
-main { width: min(92vw, 420px); padding: 32px 0 }
-header, .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px }
-strong { font-size: 24px; letter-spacing: -1px }
-span, small, footer { font: 13px monospace; color: #a7b3b7 }
-section { background: #1c2124; border: 1px solid #333d40; border-radius: 24px; padding: clamp(18px,5vw,36px); margin: 22px 0 }
-small { color: #bafa79; letter-spacing: .12em }
-h1 { margin: 8px 0; font-size: 30px }
-output { display: block; text-align: center; font-size: clamp(64px,20vw,100px); font-variant-numeric: tabular-nums; margin: 32px 0; overflow: auto }
-button { background: #333c40; color: inherit; border: 0; border-radius: 16px; min-width: 54px; height: 56px; font-size: 28px; cursor: pointer }
-button:hover { filter: brightness(1.2) }
-button:active { transform: translateY(2px) }
-.reset { flex: 1; font-size: 16px }
-.add { background: #bafa79; color: #101315 }
-footer { text-align: center }
-nav, li { display: flex; justify-content: space-between; align-items: center; gap: 8px }
-nav { margin-top: 24px }
-a { color: #bafa79; font-size: 16px; text-underline-offset: 5px }
-ul { padding: 0; max-height: 38vh; overflow: auto }
-li { border-bottom: 1px solid #333d40; padding: 10px 0 }
-nav { flex-wrap: wrap }
-form { display: grid; gap: 7px; margin-top: 24px; grid-template-columns: minmax(0,1fr) }
-label { font-size: 15px }
-input { min-width: 0; padding: 12px; color: inherit; font: inherit; background: #101315; border: 1px solid #566264; border-radius: 10px }
-input[aria-invalid=true] { border-color: #ff938c }
-.error { min-height: 18px; color: #ffada6; font: 14px system-ui }
-form button { font-size: 16px; padding: 0 12px }
-form .actions { flex-wrap: wrap }
-form .add { flex: 1 }
-button:disabled { opacity: .6; cursor: wait }
-.status { overflow-wrap: anywhere; color: #bafa79 }
-.note { color: #b8c1c4; font-size: 14px; margin-bottom: 0 }
+/* Application overrides. WebVibe prepends its token and component layer. */
+.shell { max-width: 1060px; min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto }
+header, footer, nav, .brand, .actions, .record li { display: flex; align-items: center }
+header, footer, .record li { justify-content: space-between }
+header { padding-block: 24px; border-bottom: 1px solid color-mix(in srgb,var(--wv-text) 18%,transparent) }
+a { text-decoration: none; display: inline-flex; align-items: center; min-height: 44px }
+.brand { gap: 12px; font-size: 25px; letter-spacing: -.05em }
+.mark { width: 32px; height: 25px; background: var(--wv-accent); clip-path: polygon(0 0,22% 0,32% 49%,42% 0,58% 0,68% 49%,78% 0,100% 0,77% 100%,60% 100%,50% 58%,40% 100%,23% 100%) }
+nav { gap: clamp(12px,3vw,36px); font-size: 16px }
+nav a { color: var(--wv-muted); font-weight: 550; border-bottom: 2px solid transparent }
+nav a:hover, nav a[aria-current=page] { color: var(--wv-text); border-color: var(--wv-accent) }
+.version, small, footer { font: 14px ui-monospace,Consolas,monospace; color: var(--wv-muted) }
+main { display: grid; align-content: center; padding-block: clamp(24px,7vh,96px) }
+.studio {
+  display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  gap: 36px 6%; align-items: center; padding: clamp(28px,5vw,76px);
+  border-radius: calc(var(--wv-radius) * 1.5); background: var(--wv-surface)
+}
+.copy { align-self: end }
+.copy:only-of-type, .studio:has(form) .copy { grid-row: span 2; align-self: center }
+small { display: flex; gap: 12px; align-items: center; font-weight: bold; letter-spacing: .1em }
+small::before { content: ""; width: 36px; height: 3px; background: var(--wv-accent) }
+h1.wv-title { font-size: clamp(2.3rem,5.3vw,4.6rem); margin-block: 20px; overflow-wrap: anywhere; letter-spacing: -.055em }
+.copy p { margin: 0; line-height: 1.6; max-width: 35ch }
+.actions { align-self: start; gap: 12px; flex-wrap: wrap }
+.actions > * { justify-content: center; min-width: 54px; min-height: 54px; padding: 8px 16px; font-size: 16px; line-height: 1; border-radius: 12px }
+.studio:has(.dial) .actions button:not(.reset) { font-size: 28px }
+.actions .reset { padding-inline: 22px }
+.actions button:hover { box-shadow: inset 0 0 0 2px currentColor }
+.instrument, .record, form { grid-area: 1 / 2 / span 2; min-width: 0 }
+.instrument { display: grid; place-items: center; background: var(--wv-accent); padding: 9%; border-radius: var(--wv-radius); color: var(--wv-on-accent) }
+.dial { width: 100%; aspect-ratio: 1; position: relative; display: grid; place-items: center; container-type: inline-size; border-radius: 50%; border: 1px solid color-mix(in srgb,currentColor 45%,transparent) }
+.dial::before, .dial::after, .needle { position: absolute; content: ""; border-radius: 50%; inset: 3% }
+.dial::before { background: repeating-conic-gradient(currentColor 0 .4deg,transparent .4deg 6deg); mask: radial-gradient(circle,transparent 65%,black 65%) }
+.dial::after { background: repeating-conic-gradient(currentColor 0 1deg,transparent 1deg 30deg); mask: radial-gradient(circle,transparent 59%,black 59%) }
+.needle { rotate: calc(attr(data-step type(<number>), 0) * 30deg); z-index: 1 }
+.needle::before { content: ""; position: absolute; width: 5%; aspect-ratio: 1; background: #ffbc48; border: 2px solid #19223c; border-radius: 50%; left: 47.5%; top: -1% }
+@media (prefers-reduced-motion:no-preference) { .needle { transition: rotate .32s cubic-bezier(.2,.7,.25,1) } }
+output { font-size: 34cqi; font-weight: 600; letter-spacing: -.065em; line-height: 1.2; font-variant-numeric: tabular-nums; max-width: 72cqi; overflow: auto; padding-right: .05em }
+.record, form { background: var(--wv-bg) }
+.record ul { list-style: none; margin: 0; padding: 0; max-height: 42vh; overflow-y: auto }
+.record li { padding: 12px 0; border-bottom: 1px solid var(--wv-border) }
+.record p { text-align: center }
+form { display: grid; gap: 6px; grid-template-columns: minmax(0,1fr); font-size: 16px }
+form .actions > * { flex: 1 }
+.wv-error { min-height: 21px; font-size: 14px }
+.status p { margin-bottom: 0 }
+footer { border-top: 1px solid color-mix(in srgb,var(--wv-text) 18%,transparent); padding-block: 24px; gap: 8px; flex-wrap: wrap }
+@media (max-width: 760px) {
+  .shell { max-width: 530px }
+  header { flex-wrap: wrap; padding-block: 12px; row-gap: 8px }
+  nav { order: 1; width: 100%; justify-content: space-between; font-size: 15px }
+  .studio { grid-template-columns: minmax(0,1fr); padding: clamp(16px,5vw,28px); gap: 22px }
+  .instrument, .record, form, .studio:has(form) .copy { grid-area: auto }
+  .instrument { width: min(100%,320px); justify-self: center }
+  .actions { justify-content: center; gap: 8px }
+  .actions > * { min-width: 46px; min-height: 48px; padding-inline: 12px }
+  .actions .reset { padding-inline: 14px }
+  h1.wv-title { margin-block: 12px; font-size: 2.2rem }
+  footer { font-size: 12px }
+}

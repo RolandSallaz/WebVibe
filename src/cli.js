@@ -7,11 +7,14 @@ import { create } from './create.js'
 import { diagnostic } from './context.js'
 import { indexed } from './index-cache.js'
 import { commands, query, session } from './queries.js'
+import { styles } from './design.js'
+import { scenarios } from './scenarios.js'
 import pkg from '../package.json' with {type:'json'}
 
 async function main(command, name) {
   if (command === '--version') return console.log(pkg.version)
-  if (command === 'create') return create(name,!process.argv.includes('--no-install'),process.argv.includes('--github'))
+  if (command === 'add') return console.log((await import('./generate.js')).add(name,process.argv[4]))
+  if (command === 'create') return create(name,!process.argv.includes('--no-install'),process.argv.includes('--blank'))
   if (command === 'mcp') return (await import('./mcp.js')).serve()
   if (command === 'daemon') return session()
   if (commands.includes(command)) {
@@ -21,7 +24,9 @@ async function main(command, name) {
   }
   if (command === 'dev') command = 'preview'
   const usage = [
-    'wv create <name> [--github] [--no-install] | dev | preview | check [--compact] | build',
+    'wv verify [--json] (check, browser audit, scenarios, production build)',
+    'wv add --list | add <template> [Name] | audit [--route /path] [--screenshots] [--json]',
+    'wv create <name> [--blank] [--no-install] | dev | preview | check [--compact] | build',
     'wv map | inspect <Component> [--source] | context <Component> [--source]',
     'wv context --task "..." [--budget N] | impact <Component> | skill [name]',
     'wv index [Component] [--stats] | tokens [Component]',
@@ -29,10 +34,12 @@ async function main(command, name) {
     'Optional adapter: wv mcp'
   ].join('\n')
   if (!command || command === '--help') return console.log(usage)
-  if (!['preview', 'check', 'build', 'index'].includes(command))
+  if (!['preview', 'check', 'build', 'index','audit','verify'].includes(command))
     throw Error(usage)
-  const { files, definitions, index, stats } = command === 'index' ? indexed() : project()
-  if (command !== 'check') {
+  const verify = command==='verify'
+  const testing = verify || command==='audit'
+  const { files, definitions, index, stats } = command === 'index' ? indexed() : project(undefined,{audit:testing})
+  if (command !== 'check' && !testing) {
     mkdirSync('.ai',{recursive:true})
     writeFileSync('.ai/project.json', JSON.stringify(index,null,2) + '\n')
   }
@@ -41,12 +48,36 @@ async function main(command, name) {
     if (!result) throw Error('Unknown component: ' + name)
     return console.log(JSON.stringify(process.argv.includes('--stats') ? {stats,index:result} : result))
   }
-  for (const file of ['index.html','theme.css'])
-    files.set(file, readFileSync('example/' + file,'utf8'))
-  if (command === 'check') return console.log(name === '--compact' ? 'OK' : 'WebVibe: OK')
+  files.set('index.html',readFileSync('example/index.html','utf8'))
+  files.set('theme.css',styles())
+  if (testing) {
+    const at = process.argv.indexOf('--route')
+    if (verify && at>=0) throw Error('Use audit --route for partial checks')
+    if (at>=0 && !process.argv[at+1]) throw Error('Missing route')
+    const {audit} = await import('./audit.js')
+    const report = await audit(files,index.routes,{verify,tests:verify?scenarios():[],
+      screenshots:verify || process.argv.includes('--screenshots'),
+      route:at<0 ? undefined : process.argv[at+1]})
+    report.ok = !report.issues.length
+    if (verify && report.ok) {
+      await main('build')
+      report.build = 'dist/'
+    }
+    if (process.argv.includes('--json')) console.log(JSON.stringify(report))
+    else {
+      for (const i of report.issues) console.log(i.code,i.at,i.path+'@'+i.width,i.scheme||'',i.detail)
+      console.log('WebVibe:',report.pages.length,'views,',report.scenarios.length,'scenarios,',report.issues.length,'issues',report.directory || '')
+    }
+    if (report.issues.length) process.exitCode = 1
+    return
+  }
+  if (command === 'check') {
+    scenarios()
+    return console.log(name === '--compact' ? 'OK' : 'WebVibe: OK')
+  }
   mkdirSync('dist',{recursive:true})
   for (const [name, data] of files) writeFileSync('dist/' + name, data)
-  console.log('Built dist/')
+  if (process.argv[2]!=='verify') console.log('Built dist/')
   if (command !== 'preview') return
   createServer((req,res) => {
     res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'")
@@ -66,4 +97,9 @@ async function main(command, name) {
 }
 
 try { await main(process.argv[2], process.argv[3]) }
-catch (e) { console.error(diagnostic(e)); process.exitCode = 1 }
+catch (e) {
+  if (['verify','audit'].includes(process.argv[2]) && process.argv.includes('--json'))
+    console.log(JSON.stringify({ok:false,error:diagnostic(e)}))
+  else console.error(diagnostic(e))
+  process.exitCode = 1
+}

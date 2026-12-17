@@ -59,7 +59,7 @@ test('routes share the store, keyed lists move nodes, and clearing switches to e
   assert.equal(document.querySelector('li strong').textContent,'2')
   document.querySelectorAll('button')[1].click()
   assert.equal(document.querySelector('ul'),null)
-  assert.equal(document.querySelector('p').textContent,'Пока нет записей')
+  assert.equal(document.querySelector('.record p').textContent,'Пока нет записей')
   await go('/bad')
   assert.match(document.querySelector('h1').textContent,/не найдена/)
   await go('/')

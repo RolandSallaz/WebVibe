@@ -1,16 +1,21 @@
 store counter
 computed steps = counter.history.length
 
-main
+div.shell.wv-container
   header
-    strong | WebVibe
-    span | v0.7.0
-  nav
-    a href="#/" | Счётчик
-    a href="#/history" | История ({steps})
-    a href="#/preview" | План
-  route / Counter
-  route /history History
-  route /preview Preview
-  route * Missing
-  footer | WebVibe · Демо
+    a.brand href="#/" aria-label="WebVibe"
+      span.mark aria-hidden="true"
+      strong | WebVibe
+    nav aria-label="Разделы демо"
+      a href="#/" | Счётчик
+      a href="#/history" | История ({steps})
+      a href="#/preview" | План
+    span.version | v0.8.0
+  main
+    route / Counter
+    route /history History
+    route /preview Preview
+    route * Missing
+  footer
+    span | WebVibe
+    span | Демонстрация компонентов

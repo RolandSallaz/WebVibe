@@ -5,7 +5,7 @@ import { validName } from './expressions.js'
 import { createHash } from 'node:crypto'
 
 // A cache is only used for metadata. Builds never execute or emit cached code.
-export function project(cache) {
+export function project(cache,{audit=false}={}) {
   const files = new Map()
   const next = new Map(), sources = new Map()
   const stats = { parsed:0, reused:0, removed:0 }
@@ -39,7 +39,7 @@ export function project(cache) {
       stats.reused++
     } else {
       const meta = {}
-      const js = compile(source,name,meta)
+      const js = compile(source,name,meta,audit)
       if (!cache) files.set(name + '.js',js)
       entry = {hash,meta}
       stats.parsed++
