@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { context } from '../src/context.js'
+import { compile } from '../src/compiler.js'
 import pkg from '../package.json' with {type:'json'}
 
 const cli = fileURLToPath(new URL('../src/cli.js',import.meta.url))
@@ -23,14 +24,25 @@ test('create generates a buildable project with matching dependency and protects
   const args = ['create','my-site','--no-install']
   assert.equal(run(cwd,args).status,0)
   const site = join(cwd,'my-site')
+  const guide = readFileSync(join(site,'AGENTS.md'),'utf8')
+  assert.equal(guide,readFileSync(new URL('../AGENTS.md',import.meta.url),'utf8'))
   const json = JSON.parse(readFileSync(join(site,'package.json'),'utf8'))
   assert.equal(json.devDependencies.webvibe,pkg.version)
   assert.equal(run(site,['build']).status,0)
   assert.ok(existsSync(join(site,'dist','App.js')))
   writeFileSync(join(site,'example','App.wv'),'div | Keep')
+  writeFileSync(join(site,'AGENTS.md'),'Local instructions')
   assert.match(run(cwd,args).stderr,/WV-E409/)
+  assert.equal(readFileSync(join(site,'AGENTS.md'),'utf8'),'Local instructions')
   assert.equal(readFileSync(join(site,'example','App.wv'),'utf8'),'div | Keep')
   assert.notEqual(run(cwd,['create','../invalid','--no-install']).status,0)
+})
+
+test('WebVibe snippets in AGENTS.md compile',()=>{
+  const guide = readFileSync(new URL('../AGENTS.md',import.meta.url),'utf8')
+  const samples = [...guide.matchAll(/```wv\r?\n([\s\S]*?)```/g)]
+  assert.ok(samples.length >= 2)
+  for (const [,source] of samples) compile(source,'GuideExample')
 })
 
 test('compact errors and selective context work with an unrelated broken component',t=>{

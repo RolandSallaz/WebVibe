@@ -9,6 +9,7 @@ export function create(name,install=true,github=false) {
     throw Error('Use a new lowercase project name, e.g. my-site')
   // Atomic creation: an existing directory (even empty) is never updated.
   mkdirSync(name)
+  cpSync(new URL('../AGENTS.md',import.meta.url),name + '/AGENTS.md',{force:false,errorOnExist:true})
   cpSync(fileURLToPath(new URL('../example/',import.meta.url)),name + '/example',
     {recursive:true,force:false,errorOnExist:true})
   const project = {

@@ -35,6 +35,7 @@
   "files": [
     "src",
     "example",
+    "AGENTS.md",
     "SECURITY.md"
   ],
   "dependencies": {
