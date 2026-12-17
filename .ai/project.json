@@ -2,6 +2,7 @@
   "routes": {
     "/": "Counter",
     "/history": "History",
+    "/preview": "Preview",
     "*": "Missing"
   },
   "stores": {
@@ -33,6 +34,7 @@
       "uses": [
         "Counter",
         "History",
+        "Preview",
         "Missing"
       ]
     },
@@ -74,6 +76,23 @@
       "computed": [],
       "stores": [],
       "uses": []
+    },
+    "Preview": {
+      "file": "example/Preview.wv",
+      "usedBy": [
+        "App"
+      ],
+      "props": [],
+      "state": [],
+      "computed": [],
+      "stores": [],
+      "uses": [],
+      "forms": {
+        "project": [
+          "title",
+          "days"
+        ]
+      }
     },
     "Readout": {
       "file": "example/Readout.wv",

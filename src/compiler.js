@@ -14,6 +14,7 @@ export function compile(source, name = 'App', info = {}) {
   const watch = js => setup.push('$effect(()=>{' + js + '})')
   const stack = ['$root'], imports = new Set(), blocks = []
   const routes = {}, stores = [], state = [], computed = []
+  const forms = Object.create(null)
   let props = [], index = 0, line = 0
   const fail = msg => { throw Error(name + '.wv:' + line + ' ' + msg) }
   const expression = (code, action) => emit(code,bindings,fail,action)
@@ -49,8 +50,15 @@ export function compile(source, name = 'App', info = {}) {
     const row = raw.trim()
     const previous = pending
     pending = null
-    if (/^(props|store|state|computed) /.test(row) && (depth || index))
+    if (/^(props|store|state|computed|useForm) /.test(row) && (depth || index))
       fail('Declarations must precede markup')
+    if (row.startsWith('useForm ')) {
+      const key = row.slice(8).trim()
+      bind(key,'form','$form_' + key + '.state')
+      forms[key] = []
+      setup.push('const $form_' + key + '=$createForm($definitions.' + key + ')')
+      continue
+    }
     if (row.startsWith('store ')) {
       const key = row.slice(6).trim()
       if (!identifier.test(key)) fail('Invalid store')
@@ -135,12 +143,23 @@ export function compile(source, name = 'App', info = {}) {
         stack.push(id)
     }
     const args = []
+    let binding
     let rest = attrs
     while (rest) {
       const a = rest.match(/^\s+(?:\{(\w+)\}|(@?[\w-]+)=(?:"([^"]*)"|\{([^{}]+)\}))/)
       if (!a) fail('Invalid attribute: ' + rest)
       rest = rest.slice(a[0].length)
       const key = a[1] || a[2]
+      if (!component && key === 'bind') {
+        const target = a[4]?.match(/^(\w+)(?:\.(\w+))?$/)
+        if (!target || !Object.hasOwn(forms,target[1]) || binding ||
+            (tag === 'form' ? target[2] : !['input','textarea'].includes(tag) || !validName(target[2] || '')))
+          fail('Expected form bind={name} or input bind={name.field}')
+        const [,form,field] = target
+        if (field && !forms[form].includes(field)) forms[form].push(field)
+        binding = '$bindForm(' + id + ',$form_' + form + ',' + quote(field || '') + ')'
+        continue
+      }
       const value = a[3] !== undefined ? quote(a[3]) : expression(a[1] || a[4],key.startsWith('@'))
       if (component) {
         if (!validName(key)) fail('Expected named prop')
@@ -159,6 +178,7 @@ export function compile(source, name = 'App', info = {}) {
         else setup.push(set)
       }
     }
+    if (binding) setup.push(binding)
     if (component) {
       setup.push('const ' + id + '=' + tag + '(' + parent + ',{' + args + '},$ctx)')
       if (args.length) watch(id + '({' + args + '})')
@@ -175,6 +195,7 @@ export function compile(source, name = 'App', info = {}) {
   }
   close(0)
   Object.assign(info,{ props, state, computed, stores, routes, uses: [...imports] })
+  if (Object.keys(forms).length) info.forms = forms
   if (!index) fail('Empty component')
   const body = [
     'function ' + name + '($root,$input={},$ctx){',
@@ -186,6 +207,8 @@ export function compile(source, name = 'App', info = {}) {
     'return $next=>$batch(()=>{' + props.map(p => '$props.' + p + '=$next.' + p).join(';') + '})', '}'
   ].join(';\n')
   const prelude = [...imports].map(n => 'import ' + n + ' from "./' + n + '.js"')
+  if (info.forms) prelude.push('import {createForm as $createForm,bindForm as $bindForm} from "./forms.js"',
+    'import $definitions from "./definitions.js"')
   prelude.push('import {mount as $mount,repeat as $repeat,read as $read,target as $target,mutate as $mutate,on as $on} from "./runtime.js"',
     'import {computed as $computed,reactive as $reactive,effect as $effect,batch as $batch} from "./reactivity.js"',
     'import {attribute as $attr} from "./policy.js"',

@@ -167,3 +167,39 @@ test('local state, computed, input, child props and dynamic URLs update together
   assert.equal(root.querySelector('a').hasAttribute('href'),false)
   app.destroy()
 })
+
+test('compiled form validates and submits to the local preview API',async t => {
+  const { createServer } = await import('node:http')
+  const { preview } = await import('../src/preview.js')
+  const { default: definitions } = await import('../example/forms.json',{with:{type:'json'}})
+  const { default: Preview } = await import('../dist/Preview.js')
+  const server = createServer((req,res)=>preview(req,res,definitions.project.input))
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(()=>server.close())
+  const nativeFetch = globalThis.fetch
+  const fetch = t.mock.method(globalThis,'fetch',(path,options)=>
+    nativeFetch('http://127.0.0.1:' + server.address().port + path,options))
+  const dom = new JSDOM()
+  const root = dom.window.document.body
+  const app = Preview(root)
+  t.after(()=>{ app.destroy(); dom.window.close() })
+  const submit = root.querySelector('[type=submit]')
+  submit.click()
+  assert.equal(fetch.mock.callCount(),0)
+  assert.equal(root.querySelector('#title').getAttribute('aria-invalid'),'true')
+  for (const [id,value] of [['title','WebVibe'],['days','14']]) {
+    const field = root.querySelector('#' + id)
+    field.value = value
+    field.dispatchEvent(new dom.window.Event('input'))
+  }
+  assert.equal(root.querySelector('#title').getAttribute('aria-invalid'),'false')
+  submit.click()
+  assert.ok(submit.disabled)
+  await t.waitFor(()=>assert.equal(root.querySelector('.status').textContent,'WebVibe · 14 дн.'))
+  assert.equal(fetch.mock.callCount(),1)
+  assert.equal(fetch.mock.calls[0].arguments[0],'/api/preview')
+  assert.equal(submit.disabled,false)
+  root.querySelector('[type=reset]').click()
+  assert.equal(root.querySelector('.status').textContent,'')
+  assert.equal(root.querySelector('#days').value,'')
+})

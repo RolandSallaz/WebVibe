@@ -1,0 +1,12 @@
+{
+  "project": {
+    "path": "/api/preview",
+    "input": {
+      "title": { "type": "string", "min": 2, "max": 48, "message": "Введите от 2 до 48 символов" },
+      "days": { "type": "number", "min": 1, "max": 365, "message": "Укажите срок от 1 до 365 дней" }
+    },
+    "output": {
+      "summary": { "type": "string", "min": 1, "max": 100 }
+    }
+  }
+}

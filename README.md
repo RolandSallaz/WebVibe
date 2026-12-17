@@ -17,6 +17,52 @@ npm start
 
 Откройте [локальное демо](http://127.0.0.1:4173). Измените счётчик, перейдите в историю и разверните список. После правок перезапустите сервер и обновите страницу. Для компиляции нужен Acorn. В браузере WebVibe работает без внешних зависимостей.
 
+## Формы и API в 0.4
+
+После `npm start` откройте [План](http://127.0.0.1:4173/#/preview). Отправьте пустую форму, затем заполните название и срок. Локальный обработчик проверяет поля, возвращает сводку и ничего не сохраняет. При публикации одной папки `dist/` потребуется свой сервер для `POST /api/preview`.
+
+Файл [forms.json](example/forms.json) описывает адрес, входные поля и ответ. Минимальный вариант [Preview.wv](example/Preview.wv) использует ту же схему.
+
+```text
+useForm project
+
+form bind={project}
+  label for="title" | Название
+  input id="title" bind={project.title}
+  label for="days" | Дней
+  input id="days" type="number" bind={project.days}
+  button type="submit" disabled={project.pending} | Проверить
+  button type="reset" | Сбросить
+  if project.result
+    p | {project.result.summary}
+  if project.error
+    p | Повторите попытку
+```
+
+- `bind` связывает поля input и textarea с формой. Для логических значений используйте `type="checkbox"`. Числовые поля преобразуются при проверке. Состояние доступно через `values`, `errors`, `valid`, `dirty`, `pending`, `result`, `error`.
+- Проверка при вводе обновляет ошибку поля и aria-invalid. При отправке проверяются все поля. Пока запрос выполняется, повторная отправка игнорируется. Изменения, сброс и демонтаж компонента отменяют запрос. Устаревшие ответы игнорируются.
+- `npm run check` проверяет схемы и имена привязок. `npm run --silent index -- Preview` показывает используемые формы и поля.
+
+### Вызов из JavaScript
+
+```js
+import { request } from './api.js'
+import { validate } from './validation.js'
+import definitions from './definitions.js'
+
+const { path, input, output } = definitions.project
+const data = { title: 'WebVibe', days: 14 }
+const checked = validate(input, data)
+if (checked.ok) {
+  const result = await request(path, { method: 'POST', input, output, data })
+  console.log(result.summary)
+}
+```
+
+Схемы описывают плоские объекты. Все поля обязательны. Поддерживаются `string`, `number` и `boolean`, границы `min` и `max` для чисел и длины строк, текст ошибки `message`. Строки обрезаются по краям. Неизвестные поля, неверные типы и нечисловые значения вроде NaN отклоняются. При ошибке `validate` возвращает `{ ok: false, errors }`.
+
+Клиент принимает GET без тела и POST, PUT, PATCH, DELETE с JSON и входной схемой. Схема ответа обязательна. Ответ должен содержать JSON, поэтому 204 не поддерживается. Параметры `signal` и `timeout` задают отмену и срок ожидания в миллисекундах. Для обработки ошибок используйте `ApiError.code` и `ApiError.status`. Для HTTP-ошибок тело не передаётся интерфейсу.
+
 ## Два компонента
 
 Входной файл `example/App.wv` можно заменить этим примером.

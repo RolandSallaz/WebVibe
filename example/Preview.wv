@@ -1,0 +1,21 @@
+useForm project
+
+section
+  small | 03 / API
+  h1 | План проекта
+  form bind={project}
+    label for="title" | Название
+    input id="title" placeholder="Новый сайт" aria-describedby="title-error" bind={project.title}
+    span.error id="title-error" aria-live="polite" | {project.errors.title || ""}
+    label for="days" | Срок в днях
+    input id="days" type="number" min="1" max="365" aria-describedby="days-error" bind={project.days}
+    span.error id="days-error" aria-live="polite" | {project.errors.days || ""}
+    div.actions
+      button.reset type="reset" | Сбросить
+      button.add type="submit" disabled={project.pending} | {project.pending ? "Проверяем…" : "Проверить"}
+    div.status aria-live="polite"
+      if project.result
+        p | {project.result.summary}
+      if project.error
+        p.error | Не удалось проверить план. Повторите попытку.
+  p.note | Локальная проверка без сохранения данных.

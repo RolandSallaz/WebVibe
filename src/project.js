@@ -1,8 +1,18 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { compile } from './compiler.js'
+import { checkForm } from './forms.js'
+import { validName } from './expressions.js'
 
 export function project() {
   const files = new Map()
+  const definitions = existsSync('example/forms.json')
+    ? JSON.parse(readFileSync('example/forms.json','utf8')) : {}
+  if (!definitions || typeof definitions !== 'object' || Array.isArray(definitions))
+    throw Error('Expected a form map')
+  for (const [key,config] of Object.entries(definitions)) {
+    if (!validName(key) || key in Object.prototype) throw Error('Invalid form name')
+    checkForm(config)
+  }
   const components = Object.create(null)
   const defaults = existsSync('example/stores.json')
     ? JSON.parse(readFileSync('example/stores.json','utf8')) : {}
@@ -19,6 +29,11 @@ export function project() {
     const info = { file: 'example/' + file, usedBy: [] }
     files.set(name + '.js', compile(readFileSync(info.file,'utf8'), name, info))
     components[name] = info
+    for (const [key,fields] of Object.entries(info.forms || {})) {
+      if (!Object.hasOwn(definitions,key)) throw Error(file + ': unknown form ' + key)
+      for (const field of fields)
+        if (!Object.hasOwn(definitions[key].input,field)) throw Error(file + ': unknown field ' + field)
+    }
     for (const key of info.stores) {
       if (!stores[key]) throw Error(file + ': unknown store ' + key)
       stores[key].usedBy.push(name)
@@ -41,10 +56,11 @@ export function project() {
   for (const name of Object.keys(components)) visit(name)
   const routes = components.App.routes
   for (const info of Object.values(components)) delete info.routes
-  for (const file of ['runtime.js','reactivity.js','policy.js','main.js'])
+  for (const file of ['runtime.js','reactivity.js','policy.js','main.js','forms.js','api.js','validation.js'])
     files.set(file,readFileSync(new URL('./' + file,import.meta.url),'utf8'))
+  files.set('definitions.js','export default JSON.parse(' + JSON.stringify(JSON.stringify(definitions)) + ')')
   const names = [...files.keys(),'stores.js'].map(file => file.toLowerCase())
   if (new Set(names).size !== names.length) throw Error('Conflicting module filenames')
   files.set('stores.js','export default JSON.parse(' + JSON.stringify(JSON.stringify(defaults)) + ')')
-  return { files, index: { routes, stores, components } }
+  return { files, definitions, index: { routes, stores, components } }
 }

@@ -4,11 +4,13 @@ computed steps = counter.history.length
 main
   header
     strong | WebVibe
-    span | v0.3.0
+    span | v0.4.0
   nav
     a href="#/" | Счётчик
     a href="#/history" | История ({steps})
+    a href="#/preview" | План
   route / Counter
   route /history History
+  route /preview Preview
   route * Missing
   footer | WebVibe · Демо

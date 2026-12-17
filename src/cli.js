@@ -2,11 +2,12 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { project } from './project.js'
+import { preview } from './preview.js'
 
 function main(command, name) {
   if (!['preview', 'check', 'build', 'index'].includes(command))
     throw Error('Usage: wv check | build | preview | index [Component]')
-  const { files, index } = project()
+  const { files, definitions, index } = project()
   if (command !== 'check') {
     mkdirSync('.ai',{recursive:true})
     writeFileSync('.ai/project.json', JSON.stringify(index,null,2) + '\n')
@@ -29,6 +30,8 @@ function main(command, name) {
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('X-Frame-Options','DENY')
     const path = req.url.split('?')[0]
+    if (path === '/api/preview' && definitions.project)
+      return preview(req,res,definitions.project.input)
     if (path === '/favicon.ico') return res.writeHead(204).end()
     const file = path === '/' ? 'index.html' : path.slice(1)
     if (!files.has(file)) return res.writeHead(404).end()
