@@ -1,6 +1,6 @@
 {
   "name": "webvibe",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -18,11 +18,13 @@
     "index": "node src/cli.js index",
     "dev": "node src/cli.js dev",
     "bench": "node bench/run.js",
-    "mcp": "node src/cli.js mcp"
+    "mcp": "node src/cli.js mcp",
+    "tokens": "node src/cli.js tokens",
+    "skill": "node src/cli.js skill",
+    "context": "node src/cli.js context"
   },
   "devDependencies": {
     "acorn-jsx": "5.3.2",
-    "js-tiktoken": "1.0.21",
     "jsdom": "^31.3.0",
     "svelte": "5.61.1"
   },
@@ -36,9 +38,11 @@
     "src",
     "example",
     "AGENTS.md",
-    "SECURITY.md"
+    "SECURITY.md",
+    ".ai/skills"
   ],
   "dependencies": {
-    "acorn": "8.19.2"
+    "acorn": "8.19.2",
+    "js-tiktoken": "1.0.21"
   }
 }

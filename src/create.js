@@ -10,18 +10,19 @@ export function create(name,install=true,github=false) {
   // Atomic creation: an existing directory (even empty) is never updated.
   mkdirSync(name)
   cpSync(new URL('../AGENTS.md',import.meta.url),name + '/AGENTS.md',{force:false,errorOnExist:true})
+  cpSync(new URL('../.ai/skills/',import.meta.url),name + '/.ai/skills',{recursive:true})
   cpSync(fileURLToPath(new URL('../example/',import.meta.url)),name + '/example',
     {recursive:true,force:false,errorOnExist:true})
   const project = {
     name,private:true,type:'module',version:'0.1.0',
     scripts:{dev:'wv dev',start:'wv preview',check:'wv check',build:'wv build',
-      index:'wv index',context:'wv context',mcp:'wv mcp'},
+      index:'wv index',context:'wv context',mcp:'wv mcp',tokens:'wv tokens',skill:'wv skill'},
     devDependencies:{webvibe:github
       ? 'https://codeload.github.com/RolandSallaz/WebVibe/tar.gz/refs/tags/v' + pkg.version
       : pkg.version}
   }
   writeFileSync(name + '/package.json',JSON.stringify(project,null,2) + '\n')
-  writeFileSync(name + '/.gitignore','node_modules/\ndist/\n.env*\n*.log\n')
+  writeFileSync(name + '/.gitignore','node_modules/\ndist/\n.env*\n*.log\n.ai/cache*.json\n')
   if (install) {
     const args = ['install','--ignore-scripts','--no-fund','--no-audit']
     const options = {cwd:name,stdio:'inherit',windowsHide:true}

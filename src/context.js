@@ -23,12 +23,14 @@ export function context(name,source=false) {
   return result
 }
 
-export function inspectProject() {
+export function snapshot(cache=new Map()) {
   checkRoot()
   for (const file of readdirSync('example'))
     if (file.endsWith('.wv') || ['forms.json','stores.json'].includes(file)) regular(file)
-  return project().index
+  return project(cache)
 }
+
+export const inspectProject = () => snapshot().index
 
 export function diagnostic(error) {
   if (error.code === 'ENOENT') return 'WV-E404 Missing project file'

@@ -1,0 +1,30 @@
+import { lstatSync, readFileSync } from 'node:fs'
+
+const catalog = {
+  components:/компонент|состояни|список|маршрут|хранилищ|component|state|store|route|list/i,
+  design:/дизайн|верстк|вёрстк|стил|интерфейс|макет|design|layout|css|редизайн/i,
+  forms:/форм[аыуеой]|запрос|пол[ея]|валидац|form|api|submit|input|validat/i,
+  security:/безопас|защит|уязвим|security|csp|xss|wv-s\d/i,
+  testing:/тест|провер|test|check/i,
+  debugging:/баг|ошиб|слом|исправ|bug|error|fix|wv-[es]\d/i,
+  performance:/скорост|медлен|оптим|производитель|токен|perf|token|slow/i,
+  accessibility:/доступност|клавиатур|фокус|accessib|a11y|aria|focus/i,
+  animation:/анимац|движени|переходы|animat|motion|transition/i,
+  seo:/поиск|индексац|метатег|seo|metadata|title tag/i,
+  prompts:/промпт|prompt/i
+}
+export const skills = Object.keys(catalog)
+export const suggest = task => skills.filter(name=>catalog[name].test(task))
+
+export function skill(name) {
+  if (typeof name !== 'string' || !skills.includes(name)) throw Error('Unknown skill')
+  const file = '.ai/skills/' + name + '.md'
+  for (const dir of ['.ai','.ai/skills']) {
+    const stat = lstatSync(dir,{throwIfNoEntry:false})
+    if (stat && !stat.isDirectory()) throw Error('Expected local skill directory')
+  }
+  const local = lstatSync(file,{throwIfNoEntry:false})
+  if (local && !local.isFile()) throw Error('Expected regular skill file')
+  const path = local ? file : new URL('../' + file,import.meta.url)
+  return readFileSync(path,'utf8').replaceAll('\r\n','\n').trim()
+}
