@@ -1,0 +1,10 @@
+store counter
+
+section
+  small | 01 / COUNTER
+  h1 | Счётчик
+  Readout count={counter.value}
+  div.actions
+    button @click={counter.value--, counter.history.push([++counter.serial, counter.value])} aria-label="Уменьшить" | −
+    button.reset @click={counter.value=0, counter.history.push([++counter.serial, 0])} | Сбросить
+    button.add @click={counter.value++, counter.history.push([++counter.serial, counter.value])} aria-label="Увеличить" | +

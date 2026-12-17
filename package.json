@@ -1,6 +1,6 @@
 {
   "name": "webvibe",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -14,7 +14,8 @@
     "build": "node src/cli.js build",
     "check": "node src/cli.js check",
     "start": "node src/cli.js preview",
-    "test": "node --test"
+    "test": "node --test",
+    "index": "node src/cli.js index"
   },
   "devDependencies": {
     "jsdom": "^31.3.0"

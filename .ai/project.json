@@ -1,0 +1,85 @@
+{
+  "routes": {
+    "/": "Counter",
+    "/history": "History",
+    "*": "Missing"
+  },
+  "stores": {
+    "counter": {
+      "fields": [
+        "value",
+        "history",
+        "serial"
+      ],
+      "usedBy": [
+        "App",
+        "Counter",
+        "History"
+      ]
+    }
+  },
+  "components": {
+    "App": {
+      "file": "example/App.wv",
+      "usedBy": [],
+      "props": [],
+      "state": [],
+      "stores": [
+        "counter"
+      ],
+      "uses": [
+        "Counter",
+        "History",
+        "Missing"
+      ]
+    },
+    "Counter": {
+      "file": "example/Counter.wv",
+      "usedBy": [
+        "App"
+      ],
+      "props": [],
+      "state": [],
+      "stores": [
+        "counter"
+      ],
+      "uses": [
+        "Readout"
+      ]
+    },
+    "History": {
+      "file": "example/History.wv",
+      "usedBy": [
+        "App"
+      ],
+      "props": [],
+      "state": [],
+      "stores": [
+        "counter"
+      ],
+      "uses": []
+    },
+    "Missing": {
+      "file": "example/Missing.wv",
+      "usedBy": [
+        "App"
+      ],
+      "props": [],
+      "state": [],
+      "stores": [],
+      "uses": []
+    },
+    "Readout": {
+      "file": "example/Readout.wv",
+      "usedBy": [
+        "Counter"
+      ],
+      "props": [
+        "count"
+      ],
+      "state": [],
+      "stores": [],
+      "uses": []
+    }
+  }
+}

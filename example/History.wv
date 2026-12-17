@@ -1,0 +1,16 @@
+store counter
+
+section
+  small | 02 / HISTORY
+  h1 | История
+  if counter.history.length
+    ul
+      for entry of counter.history key entry[0]
+        li
+          span | Шаг {entry[0]}
+          strong | {entry[1]}
+    div.actions
+      button.reset @click={counter.history.reverse()} | Развернуть
+      button.reset @click={counter.history=[]} | Очистить
+  else
+    p | Пока нет записей

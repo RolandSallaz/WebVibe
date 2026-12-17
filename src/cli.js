@@ -1,29 +1,21 @@
 #!/usr/bin/env node
-import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { compile } from './compiler.js'
+import { project } from './project.js'
 
-function main(command) {
-  if (!['preview', 'check', 'build'].includes(command))
-    throw Error('Usage: wv check | build | preview')
-  const files = new Map()
-  for (const file of readdirSync('example').filter(f => f.endsWith('.wv'))) {
-    const name = file.slice(0,-3)
-    files.set(name + '.js', compile(readFileSync('example/' + file,'utf8'), name))
+function main(command, name) {
+  if (!['preview', 'check', 'build', 'index'].includes(command))
+    throw Error('Usage: wv check | build | preview | index [Component]')
+  const { files, index } = project()
+  if (command !== 'check') {
+    mkdirSync('.ai',{recursive:true})
+    writeFileSync('.ai/project.json', JSON.stringify(index,null,2) + '\n')
   }
-  const active = new Set(), done = new Set()
-  function visit(name) {
-    if (active.has(name)) throw Error('Circular component: ' + name)
-    if (done.has(name)) return
-    if (!files.has(name)) throw Error('Missing ' + name.replace(/\.js$/,'.wv'))
-    active.add(name)
-    for (const [,child] of files.get(name).matchAll(/^import (\w+) from/gm))
-      visit(child + '.js')
-    active.delete(name)
-    done.add(name)
+  if (command === 'index') {
+    const result = name ? index.components[name] : index
+    if (!result) throw Error('Unknown component: ' + name)
+    return console.log(JSON.stringify(result))
   }
-  visit('App.js')
-  for (const file of files.keys()) visit(file)
   for (const file of ['index.html','theme.css'])
     files.set(file, readFileSync('example/' + file,'utf8'))
   if (command === 'check') return console.log('WebVibe: OK')
@@ -41,5 +33,5 @@ function main(command) {
   }).listen(4173,'127.0.0.1',() => console.log('http://127.0.0.1:4173'))
 }
 
-try { main(process.argv[2]) }
+try { main(process.argv[2], process.argv[3]) }
 catch (e) { console.error(e.message); process.exitCode = 1 }

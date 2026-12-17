@@ -1,15 +1,13 @@
-state count = 0
+store counter
 
 main
   header
     strong | WebVibe
-    span | v0.1.0
-  section
-    small | DEMO / 01
-    h1 | Счётчик
-    Readout {count}
-    div.actions
-      button @click={count--} aria-label="Уменьшить" | −
-      button.reset @click={count=0} | Сбросить
-      button.add @click={count++} aria-label="Увеличить" | +
-  footer | App.wv → Readout.wv
+    span | v0.2.0
+  nav
+    a href="#/" | Счётчик
+    a href="#/history" | История ({counter.history.length})
+  route / Counter
+  route /history History
+  route * Missing
+  footer | WebVibe · Демо
