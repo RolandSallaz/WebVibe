@@ -3,10 +3,21 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { project } from './project.js'
 import { preview } from './preview.js'
+import { create } from './create.js'
+import { context, diagnostic } from './context.js'
+import { serve } from './mcp.js'
+import pkg from '../package.json' with {type:'json'}
 
 function main(command, name) {
+  if (command === '--version') return console.log(pkg.version)
+  if (command === 'create') return create(name,!process.argv.includes('--no-install'),process.argv.includes('--github'))
+  if (command === 'mcp') return serve()
+  if (command === 'context') return console.log(JSON.stringify(context(name,process.argv.includes('--source'))))
+  if (command === 'dev') command = 'preview'
+  const usage = 'wv create <name> [--no-install] [--github] | dev | preview | check | build | index [Component] | context <Component> [--source] | mcp'
+  if (!command || command === '--help') return console.log(usage)
   if (!['preview', 'check', 'build', 'index'].includes(command))
-    throw Error('Usage: wv check | build | preview | index [Component]')
+    throw Error(usage)
   const { files, definitions, index } = project()
   if (command !== 'check') {
     mkdirSync('.ai',{recursive:true})
@@ -42,4 +53,4 @@ function main(command, name) {
 }
 
 try { main(process.argv[2], process.argv[3]) }
-catch (e) { console.error(e.message); process.exitCode = 1 }
+catch (e) { console.error(diagnostic(e)); process.exitCode = 1 }

@@ -1,24 +1,43 @@
 {
   "name": "webvibe",
-  "version": "0.4.0",
-  "private": true,
+  "version": "0.5.0",
   "type": "module",
   "license": "MIT",
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "bin": {
-    "wv": "./src/cli.js"
+    "webvibe": "src/cli.js",
+    "wv": "src/cli.js"
   },
   "scripts": {
     "build": "node src/cli.js build",
     "check": "node src/cli.js check",
     "start": "node src/cli.js preview",
     "test": "node --test",
-    "index": "node src/cli.js index"
+    "index": "node src/cli.js index",
+    "dev": "node src/cli.js dev",
+    "bench": "node bench/run.js",
+    "mcp": "node src/cli.js mcp"
   },
   "devDependencies": {
-    "acorn": "8.19.2",
-    "jsdom": "^31.3.0"
+    "acorn-jsx": "5.3.2",
+    "js-tiktoken": "1.0.21",
+    "jsdom": "^31.3.0",
+    "svelte": "5.61.1"
+  },
+  "description": "Compact .wv templates, native DOM reactivity and read-only MCP tools for AI-assisted development",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RolandSallaz/WebVibe.git"
+  },
+  "homepage": "https://github.com/RolandSallaz/WebVibe",
+  "files": [
+    "src",
+    "example",
+    "SECURITY.md"
+  ],
+  "dependencies": {
+    "acorn": "8.19.2"
   }
 }
