@@ -16,7 +16,8 @@ export function create(name,install=true,github=false) {
   const project = {
     name,private:true,type:'module',version:'0.1.0',
     scripts:{dev:'wv dev',start:'wv preview',check:'wv check',build:'wv build',
-      index:'wv index',context:'wv context',mcp:'wv mcp',tokens:'wv tokens',skill:'wv skill'},
+      index:'wv index',context:'wv context',inspect:'wv inspect',batch:'wv batch',
+      map:'wv map',impact:'wv impact',tokens:'wv tokens',skill:'wv skill'},
     devDependencies:{webvibe:github
       ? 'https://codeload.github.com/RolandSallaz/WebVibe/tar.gz/refs/tags/v' + pkg.version
       : pkg.version}

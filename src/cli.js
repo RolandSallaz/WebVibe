@@ -4,28 +4,30 @@ import { createServer } from 'node:http'
 import { project } from './project.js'
 import { preview } from './preview.js'
 import { create } from './create.js'
-import { context, diagnostic } from './context.js'
-import { serve } from './mcp.js'
+import { diagnostic } from './context.js'
 import { indexed } from './index-cache.js'
-import { impact, plan, report } from './analysis.js'
-import { skill, skills } from './skills.js'
+import { commands, query, session } from './queries.js'
 import pkg from '../package.json' with {type:'json'}
 
-function main(command, name) {
+async function main(command, name) {
   if (command === '--version') return console.log(pkg.version)
   if (command === 'create') return create(name,!process.argv.includes('--no-install'),process.argv.includes('--github'))
-  if (command === 'mcp') return serve()
-  if (command === 'skill') return console.log(name ? skill(name) : skills.join(' '))
-  if (command === 'tokens') return console.log(JSON.stringify(report(indexed(),name)))
-  if (command === 'impact') return console.log(JSON.stringify(impact(indexed().index,name)))
-  if (command === 'context' && name === '--task') {
-    const at = process.argv.indexOf('--budget')
-    const budget = at < 0 ? undefined : Number(process.argv[at+1])
-    return console.log(JSON.stringify(plan(indexed(),process.argv[4],budget)))
+  if (command === 'mcp') return (await import('./mcp.js')).serve()
+  if (command === 'daemon') return session()
+  if (commands.includes(command)) {
+    const result = query(process.argv.slice(2))
+    if (command === 'skill') return console.log(name ? result : result.join(' '))
+    return console.log(JSON.stringify(result))
   }
-  if (command === 'context') return console.log(JSON.stringify(context(name,process.argv.includes('--source'))))
   if (command === 'dev') command = 'preview'
-  const usage = 'wv create <name> [--no-install] [--github] | dev | preview | check | build | index [Component] [--stats] | context <Component> [--source] | context --task "..." [--budget N] | impact <Component> | skill [name] | tokens [Component] | mcp'
+  const usage = [
+    'wv create <name> [--github] [--no-install] | dev | preview | check [--compact] | build',
+    'wv map | inspect <Component> [--source] | context <Component> [--source]',
+    'wv context --task "..." [--budget N] | impact <Component> | skill [name]',
+    'wv index [Component] [--stats] | tokens [Component]',
+    'wv batch <query> -- <query> ... | daemon (JSON lines over stdin)',
+    'Optional adapter: wv mcp'
+  ].join('\n')
   if (!command || command === '--help') return console.log(usage)
   if (!['preview', 'check', 'build', 'index'].includes(command))
     throw Error(usage)
@@ -41,7 +43,7 @@ function main(command, name) {
   }
   for (const file of ['index.html','theme.css'])
     files.set(file, readFileSync('example/' + file,'utf8'))
-  if (command === 'check') return console.log('WebVibe: OK')
+  if (command === 'check') return console.log(name === '--compact' ? 'OK' : 'WebVibe: OK')
   mkdirSync('dist',{recursive:true})
   for (const [name, data] of files) writeFileSync('dist/' + name, data)
   console.log('Built dist/')
@@ -63,5 +65,5 @@ function main(command, name) {
   }).listen(4173,'127.0.0.1',() => console.log('http://127.0.0.1:4173'))
 }
 
-try { main(process.argv[2], process.argv[3]) }
+try { await main(process.argv[2], process.argv[3]) }
 catch (e) { console.error(diagnostic(e)); process.exitCode = 1 }

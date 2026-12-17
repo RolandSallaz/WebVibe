@@ -1,6 +1,6 @@
 {
   "name": "webvibe",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -21,14 +21,18 @@
     "mcp": "node src/cli.js mcp",
     "tokens": "node src/cli.js tokens",
     "skill": "node src/cli.js skill",
-    "context": "node src/cli.js context"
+    "context": "node src/cli.js context",
+    "inspect": "node src/cli.js inspect",
+    "batch": "node src/cli.js batch",
+    "map": "node src/cli.js map",
+    "impact": "node src/cli.js impact"
   },
   "devDependencies": {
     "acorn-jsx": "5.3.2",
     "jsdom": "^31.3.0",
     "svelte": "5.61.1"
   },
-  "description": "Compact .wv templates, native DOM reactivity and read-only MCP tools for AI-assisted development",
+  "description": "Compact .wv templates, native DOM reactivity and a CLI for AI-assisted development",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/RolandSallaz/WebVibe.git"

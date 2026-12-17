@@ -192,3 +192,68 @@ test('MCP uses its own cache, reads one local skill and rejects extra arguments'
   assert.ok(!existsSync(join(site,'.ai','cache.json')))
   assert.ok(!existsSync(join(site,'.ai','project.json')))
 })
+
+test('inspect covers the three benchmark operations without returning source',t=>{
+  const dir = temp(t)
+  run(dir,['create','site','--no-install'])
+  const site = join(dir,'site')
+  const {scripts} = JSON.parse(readFileSync(join(site,'package.json'),'utf8'))
+  assert.equal(scripts.inspect,'wv inspect')
+  assert.equal(scripts.batch,'wv batch')
+  assert.ok(!scripts.mcp)
+  const info = JSON.parse(run(site,['inspect','Preview']).stdout)
+  assert.deepEqual(info.forms.project,['title','days'])
+  assert.deepEqual(info.routes,['/preview'])
+  assert.deepEqual(info.usedBy,['App'])
+  assert.ok(info.skills.includes('forms'))
+  assert.equal(info.source,undefined)
+  const source = context('Preview',true).source
+  assert.equal(info.sourceTokens,tokens(source))
+  assert.equal(JSON.parse(run(site,['inspect','Preview','--source']).stdout).source,source)
+  assert.notEqual(run(site,['inspect','../Preview']).status,0)
+  assert.equal(run(site,['check','--compact']).stdout.trim(),'OK')
+})
+
+test('batch reuses a single snapshot and preserves response order', async ()=>{
+  const {query} = await import('../src/queries.js')
+  let loads = 0
+  const results = query(['batch','map','--','inspect','Readout','--','tokens','Readout',
+    '--','context','--task','Fix Preview form','--budget','100','--','impact','Readout'],
+    ()=>{ loads++; return snapshot() })
+  assert.equal(loads,1)
+  const [map,info,counts,task,links] = results
+  assert.equal(map.routes['/preview'],'Preview')
+  assert.equal(info.sourceTokens,counts.sourceTokens)
+  assert.equal(task.components[0].name,'Preview')
+  assert.deepEqual(links.routes,['/'])
+  assert.deepEqual(info.ancestors,['Counter','App'])
+})
+
+test('batch rejects non-query commands and malformed groups', async ()=>{
+  const {query} = await import('../src/queries.js')
+  for (const args of [[],['create','site'],['build'],['mcp'],['batch','map'],
+    ['skill','design','--'],['context','Preview','--unsafe'],['skill','../x']])
+    assert.throws(()=>query(['batch',...args]))
+  const p = run(process.cwd(),['batch','skill','--','dev'])
+  assert.equal(p.status,1)
+  assert.equal(p.stdout,'')
+})
+
+test('daemon recovers from bad requests and does not mutate the project',t=>{
+  const dir=temp(t)
+  run(dir,['create','site','--no-install'])
+  const site=join(dir,'site')
+  const input=['[','["map"]','["create","oops"]','["inspect","Preview"]',
+    '["batch","context","Readout","--","impact","Readout"]','["check"]'].join('\n')+'\n'
+  const result=run(site,['daemon'],input)
+  assert.equal(result.status,0,result.stderr)
+  const lines=result.stdout.trim().split('\n').map(s=>JSON.parse(s))
+  assert.equal(lines.length,6)
+  assert.match(lines[0].error,/Invalid JSON request/)
+  assert.ok(lines[1].result.components.includes('Preview'))
+  assert.ok(lines[2].error && lines[5].error)
+  assert.equal(lines[3].result.name,'Preview')
+  assert.deepEqual(lines[4].result[1].routes,['/'])
+  assert.ok(!existsSync(join(site,'oops')))
+  assert.ok(!existsSync(join(site,'.ai','cache.json')))
+})
