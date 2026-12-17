@@ -92,3 +92,78 @@ for (const [source, pattern] of [
   ['route / Home\nroute / Other',/Duplicate route/]
 ]) test('invalid control syntax ' + source.split('\n')[0],
   () => assert.throws(() => compile(source),pattern))
+
+test('async store writes refresh only dependent bindings and detached elements stop reacting', async t => {
+  const dom = new JSDOM()
+  t.after(() => dom.window.close())
+  const { document } = dom.window
+  const { default: App } = await import('../dist/App.js')
+  const app = App(document.body)
+  const output = document.querySelector('output')
+  const add = document.querySelector('.add')
+  const counter = app.stores.counter
+  await Promise.resolve()
+  counter.value = 42
+  assert.equal(output.textContent,'42')
+  const observer = new dom.window.MutationObserver(() => {})
+  observer.observe(output,{childList:true})
+  app.batch(() => { counter.value = 1; counter.value = 2 })
+  assert.equal(observer.takeRecords().length,1)
+  counter.history.push([1,2])
+  assert.equal(observer.takeRecords().length,0)
+  app.destroy()
+  add.click()
+  assert.equal(counter.value,2)
+  counter.value = 10
+  assert.equal(output.textContent,'2')
+})
+
+test('markup in text props stays text',async t => {
+  const dom = new JSDOM()
+  t.after(() => dom.window.close())
+  const { default: Readout } = await import('../dist/Readout.js')
+  const root = dom.window.document.body
+  const count = '<img src="x">'
+  const app = Readout(root,{count})
+  assert.equal(root.textContent,count)
+  assert.equal(root.querySelector('img'),null)
+  app.destroy()
+})
+
+test('local state, computed, input, child props and dynamic URLs update together', async t => {
+  const { writeFileSync, unlinkSync } = await import('node:fs')
+  const file = new URL('../dist/test-' + crypto.randomUUID() + '.js',import.meta.url)
+  const source = [
+    'props url',
+    'state count = 0',
+    'state query = ""',
+    'computed doubled = count * 2',
+    'button @click={count++} | Add',
+    'input value={query} @input={query=event.target.value}',
+    'p | {query}',
+    'a href={url} | Link',
+    'if count',
+    '  Readout count={doubled}',
+    'else',
+    '  small | Empty'
+  ].join('\n')
+  writeFileSync(file,compile(source,'TestFixture'))
+  t.after(() => unlinkSync(file))
+  const { default: Fixture } = await import(file.href)
+  const dom = new JSDOM()
+  t.after(() => dom.window.close())
+  const root = dom.window.document.body
+  const app = Fixture(root,{url:'/help'})
+  assert.equal(root.querySelector('a').getAttribute('href'),'/help')
+  assert.ok(root.querySelector('small'))
+  root.querySelector('button').click()
+  root.querySelector('button').click()
+  assert.equal(root.querySelector('output').textContent,'4')
+  const input = root.querySelector('input')
+  input.value = 'WebVibe'
+  input.dispatchEvent(new dom.window.Event('input'))
+  assert.equal(root.querySelector('p').textContent,'WebVibe')
+  app({url:'javascript:void(0)'})
+  assert.equal(root.querySelector('a').hasAttribute('href'),false)
+  app.destroy()
+})

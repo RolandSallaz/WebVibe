@@ -1,12 +1,13 @@
 store counter
+computed steps = counter.history.length
 
 main
   header
     strong | WebVibe
-    span | v0.2.0
+    span | v0.3.0
   nav
     a href="#/" | Счётчик
-    a href="#/history" | История ({counter.history.length})
+    a href="#/history" | История ({steps})
   route / Counter
   route /history History
   route * Missing

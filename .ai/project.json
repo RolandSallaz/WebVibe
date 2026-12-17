@@ -24,6 +24,9 @@
       "usedBy": [],
       "props": [],
       "state": [],
+      "computed": [
+        "steps"
+      ],
       "stores": [
         "counter"
       ],
@@ -40,6 +43,7 @@
       ],
       "props": [],
       "state": [],
+      "computed": [],
       "stores": [
         "counter"
       ],
@@ -54,6 +58,7 @@
       ],
       "props": [],
       "state": [],
+      "computed": [],
       "stores": [
         "counter"
       ],
@@ -66,6 +71,7 @@
       ],
       "props": [],
       "state": [],
+      "computed": [],
       "stores": [],
       "uses": []
     },
@@ -78,6 +84,7 @@
         "count"
       ],
       "state": [],
+      "computed": [],
       "stores": [],
       "uses": []
     }
