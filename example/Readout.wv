@@ -1,0 +1,3 @@
+props count
+
+output aria-live="polite" | {count}

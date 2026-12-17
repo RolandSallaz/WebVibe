@@ -1,0 +1,15 @@
+state count = 0
+
+main
+  header
+    strong | WebVibe
+    span | v0.1.0
+  section
+    small | DEMO / 01
+    h1 | Счётчик
+    Readout {count}
+    div.actions
+      button @click={count--} aria-label="Уменьшить" | −
+      button.reset @click={count=0} | Сбросить
+      button.add @click={count++} aria-label="Увеличить" | +
+  footer | App.wv → Readout.wv
