@@ -6,8 +6,8 @@ import {get} from 'node:https'
 import {setTimeout as wait} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 
-function verify() {
-  if(!existsSync('backend/production.go')) throw Error('Expected a WebVibe 1.0+ Go backend')
+export function build() {
+  if(!existsSync('backend/production.go')||!readFileSync('backend/production.go','utf8').includes('WV_STAGE')) throw Error('Expected a WebVibe 1.1+ Go backend')
   const env={...process.env}
   for (const key of Object.keys(env)) if (key.startsWith('WV_') && !['WV_OFFLINE','WV_CHROMIUM'].includes(key)) delete env[key]
   const result=spawnSync(process.execPath,[fileURLToPath(new URL('./cli.js',import.meta.url)),'fullstack','--verify','--json'],
@@ -15,20 +15,25 @@ function verify() {
   if (result.error || result.status!==0) throw Error('Verification failed: '+(result.stdout||result.stderr||result.error.message).slice(-1500))
   const report=JSON.parse(result.stdout)
   if (!report.ok || !report.binary) throw Error('Missing verified build')
-  const binary=resolve(report.binary)
+  return resolve(report.binary)
+}
+function verify(binary) {
   const check=spawnSync(binary,['production-check'],{windowsHide:true,encoding:'utf8'})
   if (check.status!==0) throw Error(check.stderr||'HTTPS preflight failed')
   return binary
 }
 
-function healthy(origin,id) {
+function healthy(origin,id,timeout=2000,details={}) {
   const bind=process.env.WV_BIND||'127.0.0.1'
   const address=bind==='0.0.0.0'?'127.0.0.1':bind==='::'?'::1':bind
   const url=new URL(origin)
   const ca=process.env.WV_TLS_CA?readFileSync(process.env.WV_TLS_CA):undefined
   return new Promise(resolve=>{
-    const req=get({hostname:address,port:url.port||443,path:'/healthz',ca,agent:false,
+    const req=get({hostname:address,port:process.env.WV_LISTEN_PORT||url.port||443,path:'/healthz',ca,agent:false,
       servername:url.hostname.replace(/^\[|\]$/g,''),headers:{Host:url.host},minVersion:'TLSv1.3',rejectUnauthorized:true},res=>{
+      const peer=res.socket.getPeerCertificate()
+      details.expires=peer.valid_to
+      details.mode=process.env.WV_ACME_EMAIL?'acme':'pem'
       let data=''
       res.on('data',chunk=>{data+=chunk;if(data.length>1024) req.destroy()})
       res.on('error',()=>resolve(false))
@@ -37,7 +42,7 @@ function healthy(origin,id) {
         catch{resolve(false)}
       })
     })
-    req.setTimeout(1500,()=>req.destroy())
+    req.setTimeout(timeout,()=>req.destroy())
     req.on('error',()=>resolve(false))
   })
 }
@@ -55,7 +60,7 @@ async function stop(folder,pid) {
   throw Error('Shutdown not confirmed. Check the service log and active.json')
 }
 
-export async function deploy(command,args) {
+export async function deploy(command,args,artifact) {
   if(args.some(a=>a!=='--json'&&(a!=='--check'||command!=='deploy'))) throw Error('Unexpected deploy option')
   const root=process.env.WV_DATA
   if(!root||!isAbsolute(root)) throw Error('Set absolute WV_DATA')
@@ -68,7 +73,7 @@ export async function deploy(command,args) {
   const state=join(releases,'active.json')
   const origin=process.env.WV_ORIGIN
   if(command==='deploy'&&args.includes('--check')) {
-    verify()
+    verify(artifact||build())
     return {ok:true,checked:true,origin}
   }
   if(command==='deploy') mkdirSync(releases,{recursive:true,mode:0o700})
@@ -81,50 +86,96 @@ export async function deploy(command,args) {
     if(active && origin!==active.origin) throw Error('WV_ORIGIN differs from active release')
     if(command==='status'){
       if(!active) return {ok:true,running:false}
-      const ok=await healthy(origin,active.id)
-      return {ok,running:ok,...active}
+      const runtime=join(releases,active.id,'runtime.json')
+      if(existsSync(runtime)){
+        const saved=JSON.parse(readFileSync(runtime,'utf8'))
+        for(const key of ['WV_BIND','WV_LISTEN_PORT','WV_TLS_CA','WV_ACME_EMAIL']) process.env[key]=saved[key]||''
+      }
+      const tls={}
+      const ok=await healthy(origin,active.id,3000,tls)
+      return {ok,running:ok,...active,tls}
     }
-    const binary=command==='deploy'?verify():null
+    const binary=command==='deploy'?verify(artifact||build()):null
     if(!active && command==='stop') return {ok:true,running:false}
+    const filename=process.platform==='win32'?'webvibe.exe':'webvibe'
+    const previous=active&&join(releases,active.id)
+    if(!binary){
+      await stop(previous,active.pid)
+      rmSync(state)
+      return {ok:true,running:false}
+    }
     const id=randomUUID()
     const folder=join(releases,id)
-    const exe=join(folder,process.platform==='win32'?'webvibe.exe':'webvibe')
-    if(binary){
-      mkdirSync(folder,{mode:0o700})
-      copyFileSync(binary,exe)
-    }
+    mkdirSync(folder,{mode:0o700})
+    copyFileSync(binary,join(folder,filename))
+    const settings=['WV_BIND','WV_LISTEN_PORT','WV_TLS_CA','WV_TLS_KEY','WV_TLS_CERT','WV_REGISTRATION','WV_ACME_EMAIL','WV_ACME_AGREE']
+    const config=Object.fromEntries(settings.map(k=>[k,process.env[k]||'']))
+    writeFileSync(join(folder,'runtime.json'),JSON.stringify(config),{mode:0o600})
+    const priorConfig=active&&join(previous,'runtime.json')
+    const saved=active&&existsSync(priorConfig)?JSON.parse(readFileSync(priorConfig,'utf8')):config
     if(active){
-      await stop(join(releases,active.id),active.pid)
+      if(!existsSync(join(previous,filename))) throw Error('Missing rollback binary')
+      await stop(previous,active.pid)
       rmSync(state)
     }
-    if(!binary) return {ok:true,running:false}
-    const log=openSync(join(folder,'server.log'),'a',0o600)
-    const release={origin,id}
-    const pending=join(folder,'pending.json')
-    writeFileSync(pending,JSON.stringify(release),{mode:0o600})
-    renameSync(pending,state)
-    let child
-    try {
-      child=spawn(exe,['serve'],{windowsHide:true,detached:true,stdio:['ignore',log,log],
-        env:{...process.env,WV_RELEASE:id,WV_CONTROL:folder}})
-    } finally {closeSync(log)}
-    let failure
-    child.on('error',e=>{failure=e})
-    child.unref()
-    if(child.pid){
-      writeFileSync(pending,JSON.stringify({...release,pid:child.pid}),{mode:0o600})
+    const save=release=>{
+      const pending=join(releases,'pending.json')
+      writeFileSync(pending,JSON.stringify(release),{mode:0o600})
       renameSync(pending,state)
     }
-    for(let i=0;i<100;i++){
-      await wait(150)
-      if(failure||child.exitCode!==null||child.signalCode){
-        rmSync(state)
-        throw Error('Startup failed. Inspect '+join(folder,'server.log'))
+    async function start(dir,release,stage){
+      const log=openSync(join(dir,'server.log'),'a',0o600)
+      let child
+      try {
+        child=spawn(join(dir,filename),['serve'],{windowsHide:true,detached:true,stdio:['ignore',log,log],
+          env:{...process.env,WV_RELEASE:release.id,WV_CONTROL:dir,WV_STAGE:stage?'1':''}})
+      } finally {closeSync(log)}
+      let failure
+      child.on('error',e=>{failure=e})
+      child.unref()
+      try{
+        save({...release,pid:child.pid})
+        const deadline=Date.now()+(process.env.WV_ACME_EMAIL?300000:20000)
+        while(Date.now()<deadline){
+          await wait(250)
+          if(failure||child.exitCode!==null||child.signalCode) break
+          if(await healthy(origin,release.id,process.env.WV_ACME_EMAIL?15000:2000)){
+            if(stage) writeFileSync(join(dir,'ready'),'',{flag:'wx',mode:0o600})
+            return
+          }
+        }
+        throw Error('HTTPS startup failed. Inspect '+join(dir,'server.log'))
+      }catch(err){
+        if(child.pid&&child.exitCode===null&&!child.signalCode){
+          try{await stop(dir,child.pid)}
+          catch{throw Error('Shutdown not confirmed. Recovery blocked to protect live data')}
+        }
+        rmSync(state,{force:true})
+        throw err
       }
-      if(await healthy(origin,id)) return {ok:true,running:true,...release}
     }
-    await stop(folder)
-    rmSync(state)
-    throw Error('HTTPS readiness failed. Inspect '+join(folder,'server.log'))
+    try{
+      await start(folder,{origin,id},true)
+      return {ok:true,running:true,origin,id}
+    }catch(err){
+      if(existsSync(state)||existsSync(join(folder,'ready'))) throw err
+      const backup=join(root,'backups',id+'.sqlite')
+      if(existsSync(backup)){
+        const db=join(root,'app.sqlite')
+        // Never discard the failed database or its journal.
+        const restore=join(folder,'restore.sqlite')
+        copyFileSync(backup,restore)
+        for(const suffix of ['-wal','-shm','-journal','']){
+          if(existsSync(db+suffix)) renameSync(db+suffix,join(folder,'failed.sqlite'+suffix))
+        }
+        renameSync(restore,db)
+      }
+      if(!active) throw err
+      for(const key of settings) process.env[key]=saved[key]||''
+      for(const name of ['stop','stopped']) rmSync(join(previous,name),{force:true})
+      try{await start(previous,{id:active.id,origin},false)}
+      catch(recovery){throw Error('Rollback failed: '+recovery.message+'; original: '+err.message)}
+      return {ok:false,running:true,rolledBack:true,id:active.id,failed:id,error:err.message}
+    }
   } finally {closeSync(fd);rmSync(lock)}
 }

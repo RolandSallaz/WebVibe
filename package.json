@@ -1,6 +1,6 @@
 {
   "name": "webvibe",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -55,6 +55,7 @@
     "fullstack/backend/main.go",
     "fullstack/backend/production.go",
     "fullstack/backend/production_test.go",
+    "fullstack/backend/acme_test.go",
     "fullstack/backend/database.go",
     "fullstack/backend/auth.go",
     "fullstack/backend/commands.go",
@@ -67,6 +68,7 @@
     "acorn": "8.19.2",
     "axe-core": "4.14.1",
     "js-tiktoken": "1.0.21",
-    "playwright-core": "1.66.0"
+    "playwright-core": "1.66.0",
+    "ssh2": "^1.17.0"
   }
 }

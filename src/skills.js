@@ -1,7 +1,8 @@
 import { lstatSync, readFileSync } from 'node:fs'
 
 const catalog = {
-  deploy:/https|депло|разв[её]ртыван|продакш|production|deploy|tls|сертификат/i,
+  ssh:/ssh|vps|впс|удалённ.*сервер/i,
+  deploy:/acme|ssl|откат|https|депло|разв[её]ртыван|продакш|production|deploy|tls|сертификат/i,
   fullstack:/fullstack|backend|фуллстек|б[еэ]кенд|сервер|\bgo\b/i,
   database:/sqlite|миграци|crud|баз[аыуе] данных|database|schema/i,
   auth:/авторизац|аутентиф|парол|логин|сесси|регистрац|auth|login|session/i,

@@ -59,6 +59,8 @@ func TestPerIPLimit(t *testing.T) {
 }
 func TestProductionConfigFailsClosed(t *testing.T) {
 	t.Setenv("WV_TLS_KEY", "")
+	t.Setenv("WV_ACME_AGREE", "")
+	t.Setenv("WV_ACME_EMAIL", "")
 	t.Setenv("WV_DATA", t.TempDir())
 	for _, o := range []string{"", "http://localhost", "https://example.org/", "https://user@localhost", "https://localhost:443", "https://localhost:65536", "https://localhost"} {
 		t.Setenv("WV_ORIGIN", o)

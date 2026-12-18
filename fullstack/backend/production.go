@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"golang.org/x/crypto/acme/autocert"
 	"net"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"os"
 	"os/signal"
@@ -48,7 +50,15 @@ func config() (production, error) {
 		return p, errors.New("WV_BIND must be an IP")
 	}
 	p.host = u.Host
-	p.addr = net.JoinHostPort(bind, port)
+	listenPort := os.Getenv("WV_LISTEN_PORT")
+	if listenPort == "" {
+		listenPort = port
+	}
+	local, err := strconv.Atoi(listenPort)
+	if err != nil || local < 1 || local > 65535 || strconv.Itoa(local) != listenPort {
+		return p, errors.New("invalid WV_LISTEN_PORT")
+	}
+	p.addr = net.JoinHostPort(bind, listenPort)
 	p.dir = os.Getenv("WV_DATA")
 	if !filepath.IsAbs(p.dir) {
 		return p, errors.New("WV_DATA must be absolute")
@@ -66,6 +76,23 @@ func config() (production, error) {
 	case "", "closed":
 	default:
 		return p, errors.New("invalid WV_REGISTRATION")
+	}
+	if os.Getenv("WV_ACME_EMAIL") != "" || os.Getenv("WV_ACME_AGREE") != "" {
+		email := os.Getenv("WV_ACME_EMAIL")
+		contact, err := mail.ParseAddress(email)
+		if err != nil || contact.Address != email || os.Getenv("WV_ACME_AGREE") != "yes" {
+			return p, errors.New("ACME requires WV_ACME_EMAIL and explicit WV_ACME_AGREE=yes")
+		}
+		if port != "443" || net.ParseIP(u.Hostname()) != nil || !strings.Contains(u.Hostname(), ".") || strings.ContainsAny(u.Hostname(), "*_") || strings.HasSuffix(u.Hostname(), ".") {
+			return p, errors.New("ACME requires a public DNS name on port 443")
+		}
+		if os.Getenv("WV_TLS_KEY") != "" || os.Getenv("WV_TLS_CERT") != "" || os.Getenv("WV_TLS_CA") != "" {
+			return p, errors.New("choose ACME or PEM")
+		}
+		manager := autoManager(u.Hostname(), email, p.dir)
+		p.tls = manager.TLSConfig()
+		p.tls.MinVersion = tls.VersionTLS13
+		return p, nil
 	}
 	key := os.Getenv("WV_TLS_KEY")
 	info, err := os.Stat(key)
@@ -103,6 +130,12 @@ func config() (production, error) {
 	}
 	p.tls = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}}
 	return p, nil
+}
+
+// The manager keeps keys and renewals on the serving host across releases.
+func autoManager(domain, email, dir string) *autocert.Manager {
+	return &autocert.Manager{Prompt: autocert.AcceptTOS, Email: email,
+		HostPolicy: autocert.HostWhitelist(domain), Cache: autocert.DirCache(filepath.Join(dir, "acme"))}
 }
 
 // A consistent SQLite copy before replacing the running application.
@@ -167,7 +200,16 @@ func serveProduction(p production) error {
 	if err = os.WriteFile(filepath.Join(p.dir, ".production"), nil, 0600); err != nil {
 		return err
 	}
-	if err = snapshot(p.dir); err != nil {
+	if os.Getenv("WV_STAGE") == "1" {
+		id := filepath.Base(os.Getenv("WV_CONTROL"))
+		if len(id) != 36 {
+			return errors.New("missing deployment control")
+		}
+		err = copyDatabase(p.dir, filepath.Join(p.dir, "backups", id+".sqlite"))
+	} else {
+		err = snapshot(p.dir)
+	}
+	if err != nil {
 		return err
 	}
 	a, err := openApp(p.dir)
@@ -178,7 +220,21 @@ func serveProduction(p production) error {
 	a.secure = true
 	a.closed = !p.register
 	a.cookie = "__Host-wv_session"
-	server := newServer(a.handler(p.host))
+	handler := a.handler(p.host)
+	if os.Getenv("WV_STAGE") == "1" {
+		next := handler
+		marker := filepath.Join(os.Getenv("WV_CONTROL"), "ready")
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/healthz" {
+				if _, err := os.Stat(marker); err != nil {
+					w.WriteHeader(503)
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+	server := newServer(handler)
 	server.TLSConfig = p.tls
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
