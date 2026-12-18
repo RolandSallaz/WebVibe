@@ -2,11 +2,55 @@ import {spawn,spawnSync} from 'node:child_process'
 import {lstatSync,closeSync,copyFileSync,existsSync,mkdirSync,openSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs'
 import {isAbsolute,join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
-import {mkdtempSync,readlinkSync} from 'node:fs'
+import {mkdtempSync,readlinkSync,realpathSync} from 'node:fs'
 import {randomUUID,createHash as hashBytes} from 'node:crypto'
 import {get} from 'node:https'
 import {setTimeout as wait} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
+
+import {generateKeyPairSync,createPrivateKey,createPublicKey,sign,verify as verifySignature} from 'node:crypto'
+import {relative,sep,dirname} from 'node:path'
+
+function keyPath(){
+  const file=process.env.WV_SIGNING_KEY
+  if(!file||!isAbsolute(file))throw Error('Set absolute WV_SIGNING_KEY')
+  const root=existsSync('../fullstack/backend')&&resolve('../fullstack')===resolve('.')?'..':'.'
+  const path=relative(realpathSync(root),realpathSync(dirname(file)))
+  if(!isAbsolute(path)&&path!=='..'&&!path.startsWith('..'+sep))
+    throw Error('Set absolute WV_SIGNING_KEY outside the project')
+  return file
+}
+export function keygen(){
+  const {privateKey,publicKey}=generateKeyPairSync('ed25519')
+  writeFileSync(keyPath(),privateKey.export({type:'pkcs8',format:'pem'}),{flag:'wx',mode:0o600})
+  return {ok:true,WV_VERIFY_KEY:publicKey.export({type:'spki',format:'der'}).toString('base64')}
+}
+export function attest(bytes,app='default'){
+  const key=keyPath(),info=lstatSync(key)
+  if(!info.isFile()||(process.platform!=='win32'&&(info.mode&0o077)))throw Error('Use private signing key (0600)')
+  const privateKey=createPrivateKey(readFileSync(key))
+  if(privateKey.asymmetricKeyType!=='ed25519')throw Error('Expected Ed25519')
+  const digest=hashBytes('sha256').update(bytes).digest('hex')
+  const inputs=['backend/security.json','backend/go.mod','backend/go.sum']
+  const manifest=JSON.stringify({format:'WebVibe/1',app,digest,inputs:inputs.map(hashFile)})
+  return {manifest,signature:sign(null,Buffer.from(manifest),privateKey).toString('base64')}
+}
+export function authenticate(digest,proof,app='default'){
+  if(!process.env.WV_VERIFY_KEY||!proof)throw Error('Expected pinned WV_VERIFY_KEY and signed release')
+  const key=createPublicKey({type:'spki',format:'der',key:Buffer.from(process.env.WV_VERIFY_KEY,'base64')})
+  if(key.asymmetricKeyType!=='ed25519'||!verifySignature(null,Buffer.from(proof.manifest),key,Buffer.from(proof.signature,'base64')))
+    throw Error('Invalid release signature')
+  const m=JSON.parse(proof.manifest)
+  if(m.format!=='WebVibe/1'||m.app!==app||m.digest!==digest)throw Error('Release identity mismatch')
+}
+function heartbeat(dir){
+  try{
+    const data=JSON.parse(readFileSync(join(dir,'guard.json'),'utf8'))
+    const age=Date.now()/1000-data.at
+    const ok=age>=-1&&age<15&&!existsSync(join(dir,'stopped'))&&!data.quarantine
+    return {ok,...data}
+  }catch{return {ok:false}}
+}
 
 // The serving process needs neither deployment credentials nor SSH agent access.
 export function serverEnv(source=process.env) {
@@ -51,6 +95,9 @@ export function readLimits(cpu,memory){
 function inspect(folder,active){
   const checks={integrity:intact(folder,active.digests),linux:false,identity:false,landlock:false,
     seccomp:false,noNewPrivileges:false,cpu:false,ram:false}
+  const guard=heartbeat(folder)
+  checks.guard=guard.ok
+  try{authenticate(active.digests.binary,active.proof,process.env.WV_SSH_APP);checks.signed=true}catch{checks.signed=false}
   const result={checks,egress:'unknown'}
   if(process.platform!=='linux'||!checks.integrity)return result
   checks.linux=true
@@ -60,9 +107,11 @@ function inspect(folder,active){
     const base='/proc/'+proof.pid
     const read=name=>readFileSync(name,'utf8')
     if(readlinkSync(base+'/exe')!==join(folder,'webvibe'))return result
+    checks.guard=checks.guard&&guard.pid===proof.pid&&readlinkSync('/proc/'+guard.guard+'/exe')===join(folder,'webvibe')
     checks.identity=true
     checks.landlock=true // Startup attestation from this binary, not a kernel policy dump.
     result.egress=proof.acme?'tcp:53,443':'none'
+    result.agents={acme:proof.certAgent,api:proof.apiAgent}
     const status=read(base+'/status')
     checks.seccomp=/^Seccomp:\s*2$/m.test(status)
     checks.noNewPrivileges=/^NoNewPrivs:\s*1$/m.test(status)
@@ -74,12 +123,15 @@ function inspect(folder,active){
 }
 
 export function build() {
-  if(!existsSync('backend/production.go')||!readFileSync('backend/production.go','utf8').includes('protect(p.dir')) throw Error('Expected a WebVibe 1.2+ Go backend')
+  if(!existsSync('backend/production.go')||!existsSync('backend/guard.go')||!existsSync('backend/security.json')) throw Error('Expected a WebVibe 1.3+ Go backend')
   const env={...process.env}
   for (const key of Object.keys(env)) if (key.startsWith('WV_') && !['WV_OFFLINE','WV_CHROMIUM'].includes(key)) delete env[key]
   delete env.SSH_AUTH_SOCK
   delete env.SSH_AGENT_PID
-  const result=spawnSync(process.execPath,[fileURLToPath(new URL('./cli.js',import.meta.url)),'fullstack','--verify','--json'],
+  const cli=fileURLToPath(new URL('./cli.js',import.meta.url))
+  const deps=spawnSync(process.execPath,[cli,'security','dependencies'],{windowsHide:true,encoding:'utf8',env})
+  if(deps.status!==0)throw Error('Dependency check failed: '+(deps.stdout||deps.stderr||'').slice(0,500))
+  const result=spawnSync(process.execPath,[cli,'fullstack','--verify','--json'],
     {windowsHide:true,encoding:'utf8',env,maxBuffer:8*1024*1024})
   if (result.error || result.status!==0) throw Error('Verification failed: '+(result.stdout||result.stderr||result.error.message).slice(-1500))
   const report=JSON.parse(result.stdout)
@@ -136,7 +188,15 @@ async function stop(folder,pid) {
   throw Error('Shutdown not confirmed. Check the service log and active.json')
 }
 
-export async function deploy(command,args,artifact) {
+export async function deploy(command,args,artifact,proof) {
+  if(!['status','stop','deploy','security','logs','monitor','quarantine','recover','integrity'].includes(command))throw Error('Unknown operation')
+  const app=process.env.WV_SSH_APP||'default'
+  function candidate(){
+    const file=artifact||build()
+    if(!artifact)proof=attest(readFileSync(file),app)
+    authenticate(hashFile(file),proof,app)
+    return verify(file)
+  }
   if(args.some(a=>a!=='--json'&&(a!=='--check'||command!=='deploy'))) throw Error('Unexpected deploy option')
   const root=process.env.WV_DATA
   if(!root||!isAbsolute(root)) throw Error('Set absolute WV_DATA')
@@ -149,7 +209,7 @@ export async function deploy(command,args,artifact) {
   const state=join(releases,'active.json')
   const origin=process.env.WV_ORIGIN
   if(command==='deploy'&&args.includes('--check')) {
-    verify(artifact||build())
+    candidate()
     return {ok:true,checked:true,origin,sandbox:process.platform==='linux'}
   }
   if(command==='deploy') mkdirSync(releases,{recursive:true,mode:0o700})
@@ -160,7 +220,32 @@ export async function deploy(command,args,artifact) {
     const active=existsSync(state)?JSON.parse(readFileSync(state,'utf8')):null
     if(active && !/^[0-9a-f-]{36}$/.test(active.id)) throw Error('Invalid release id')
     if(active && origin!==active.origin) throw Error('WV_ORIGIN differs from active release')
+    const previous=active&&join(releases,active.id)
+    const filename=process.platform==='win32'?'webvibe.exe':'webvibe'
+    const isolated=previous&&existsSync(join(previous,'quarantine'))
+    if(['monitor','logs','integrity','quarantine','recover'].includes(command)&&!active)throw Error('No active release')
+    if(command==='monitor')return {...heartbeat(previous),isolated}
+    if(command==='logs'){
+      const log=join(previous,'events.jsonl')
+      return {ok:true,isolated,events:readFileSync(log,'utf8').trim().split('\n').slice(-8).map(line=>JSON.parse(line))}
+    }
+    if(command==='integrity'){
+      authenticate(active.digests.binary,active.proof,app)
+      return {ok:intact(previous,active.digests),id:active.id}
+    }
+    if(command==='quarantine'){
+      await stop(previous,active.pid)
+      writeFileSync(join(previous,'quarantine'),'manual',{mode:0o600})
+      return {ok:true,isolated:true,running:false}
+    }
+    if(command==='recover'){
+      if(!isolated||!existsSync(join(previous,'stopped')))throw Error('Quarantine first')
+      artifact=join(previous,'trusted-'+filename)
+      proof=active.proof
+    }
+    if(command==='deploy'&&isolated)throw Error('Quarantined. Review before recovery')
     if(command==='status'||command==='security'){
+      if(isolated)return {ok:false,isolated:true,running:false}
       if(!active) return {ok:command==='status',running:false}
       const security=inspect(join(releases,active.id),active)
       if(!security.checks.integrity)return {ok:false,error:'Release integrity check failed',security}
@@ -171,12 +256,11 @@ export async function deploy(command,args,artifact) {
       }
       const tls={}
       const ok=await healthy(origin,active.id,3000,tls)
-      return {ok:ok&&(command==='status'||Object.values(security.checks).every(Boolean)),running:ok,...active,tls,security}
+      return {ok:ok&&(command==='status'||Object.values(security.checks).every(Boolean)),running:ok,id:active.id,origin,tls,security}
     }
-    const binary=command==='deploy'?verify(artifact||build()):null
+    const binary=['deploy','recover'].includes(command)?candidate():null
     if(!active && command==='stop') return {ok:true,running:false}
-    const filename=process.platform==='win32'?'webvibe.exe':'webvibe'
-    const previous=active&&join(releases,active.id)
+    const recovery=command==='recover'
     if(!binary){
       await stop(previous,active.pid)
       rmSync(state)
@@ -190,10 +274,13 @@ export async function deploy(command,args,artifact) {
     const config=Object.fromEntries(settings.map(k=>[k,process.env[k]||'']))
     writeFileSync(join(folder,'runtime.json'),JSON.stringify(config),{mode:0o600})
     const digests=fingerprint(folder)
-    if(active&&!intact(previous,active.digests))throw Error('Missing or modified rollback files. Refusing to replace active release')
-    const priorConfig=active&&join(previous,'runtime.json')
-    const saved=active&&existsSync(priorConfig)?JSON.parse(readFileSync(priorConfig,'utf8')):config
-    if(active){
+    authenticate(digests.binary,proof,app)
+    copyFileSync(join(folder,filename),join(folder,'trusted-'+filename))
+    if(active&&!recovery)authenticate(active.digests.binary,active.proof,app)
+    if(active&&!recovery&&!intact(previous,active.digests))throw Error('Missing or modified rollback files. Refusing to replace active release')
+    const priorConfig=active&&!recovery&&join(previous,'runtime.json')
+    const saved=priorConfig&&existsSync(priorConfig)?JSON.parse(readFileSync(priorConfig,'utf8')):config
+    if(active&&!recovery){
       if(!existsSync(join(previous,filename))) throw Error('Missing rollback binary')
       await stop(previous,active.pid)
       rmSync(state)
@@ -205,10 +292,11 @@ export async function deploy(command,args,artifact) {
     }
     async function start(dir,release,stage){
       if(!intact(dir,release.digests))throw Error('Release integrity check failed before launch')
+      authenticate(release.digests.binary,release.proof,app)
       const log=openSync(join(dir,'server.log'),'a',0o600)
       let child
       try {
-        const spec=launchSpec(join(dir,filename),['serve'],{...serverEnv(),WV_RELEASE:release.id,WV_CONTROL:dir,WV_STAGE:stage?'1':''})
+        const spec=launchSpec(join(dir,filename),['guard'],{...serverEnv(),WV_BINARY:release.digests.binary,WV_CONFIG:release.digests.config,WV_RELEASE:release.id,WV_CONTROL:dir,WV_STAGE:stage?'1':''})
         child=spawn(spec.file,spec.args,{windowsHide:true,detached:true,stdio:['ignore',log,log],env:spec.env})
       } finally {closeSync(log)}
       let failure
@@ -221,6 +309,7 @@ export async function deploy(command,args,artifact) {
           await wait(250)
           if(failure||child.exitCode!==null||child.signalCode) break
           if(await healthy(origin,release.id,process.env.WV_ACME_EMAIL?15000:2000)){
+            if(!heartbeat(dir).ok)continue
             if(process.platform==='linux'&&!Object.values(inspect(dir,release).checks).every(Boolean))throw Error('Linux runtime controls not verified')
             if(stage) writeFileSync(join(dir,'ready'),'',{flag:'wx',mode:0o600})
             return
@@ -237,7 +326,7 @@ export async function deploy(command,args,artifact) {
       }
     }
     try{
-      await start(folder,{origin,id,digests},true)
+      await start(folder,{origin,id,digests,proof},true)
       return {ok:true,running:true,origin,id}
     }catch(err){
       if(existsSync(state)||existsSync(join(folder,'ready'))) throw err
@@ -252,10 +341,11 @@ export async function deploy(command,args,artifact) {
         }
         renameSync(restore,db)
       }
+      if(recovery){save(active);throw err}
       if(!active) throw err
       for(const key of settings) process.env[key]=saved[key]||''
       for(const name of ['stop','stopped']) rmSync(join(previous,name),{force:true})
-      try{await start(previous,{id:active.id,origin,digests:active.digests},false)}
+      try{await start(previous,{id:active.id,origin,proof:active.proof,digests:active.digests},false)}
       catch(recovery){throw Error('Rollback failed: '+recovery.message+'; original: '+err.message)}
       return {ok:false,running:true,rolledBack:true,id:active.id,failed:id,error:err.message}
     }

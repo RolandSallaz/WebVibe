@@ -1,6 +1,6 @@
 {
   "name": "webvibe",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -19,6 +19,7 @@
     "test": "node --test",
     "index": "node src/cli.js index",
     "dev": "node src/cli.js dev",
+    "bench:context": "node bench/context.js",
     "bench": "node bench/run.js",
     "mcp": "node src/cli.js mcp",
     "tokens": "node src/cli.js tokens",
@@ -55,6 +56,11 @@
     "fullstack/backend/sandbox_linux.go",
     "fullstack/backend/sandbox_other.go",
     "fullstack/backend/sandbox_linux_test.go",
+    "fullstack/backend/shield.go",
+    "fullstack/backend/security.json",
+    "fullstack/backend/guard.go",
+    "fullstack/backend/agent.go",
+    "fullstack/backend/sentinel_test.go",
     "fullstack/backend/main.go",
     "fullstack/backend/production.go",
     "fullstack/backend/production_test.go",

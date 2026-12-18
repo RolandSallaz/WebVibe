@@ -232,11 +232,26 @@ func serveProduction(p production) error {
 		}
 		defer report.Close()
 	}
-	if err = protect(p.dir, os.Getenv("WV_ACME_EMAIL") != ""); err != nil {
+	if os.Getenv("WV_ACME_EMAIL") != "" {
+		c, e := startAgent("cert-agent")
+		if e != nil {
+			return e
+		}
+		defer c.in.Close()
+		p.tls.GetCertificate = c.certificate
+	}
+	if len(policy.Allow) > 0 {
+		a.broker, err = startAgent("api-agent")
+		if err != nil {
+			return err
+		}
+		defer a.broker.in.Close()
+	}
+	if err = protect(p.dir, false); err != nil {
 		return err
 	}
 	if report != nil {
-		if err = json.NewEncoder(report).Encode(map[string]any{"pid": os.Getpid(), "linux": runtime.GOOS == "linux", "release": os.Getenv("WV_RELEASE"), "acme": os.Getenv("WV_ACME_EMAIL") != ""}); err != nil {
+		if err = json.NewEncoder(report).Encode(map[string]any{"pid": os.Getpid(), "linux": runtime.GOOS == "linux", "release": os.Getenv("WV_RELEASE"), "acme": false, "certAgent": os.Getenv("WV_ACME_EMAIL") != "", "apiAgent": a.broker != nil}); err != nil {
 			return err
 		}
 		report.Close()
@@ -262,6 +277,9 @@ func serveProduction(p production) error {
 	server.TLSConfig = p.tls
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if os.Getenv("WV_BINARY") != "" {
+		go func() { var b [1]byte; os.Stdin.Read(b[:]); stop() }()
+	}
 	control := os.Getenv("WV_CONTROL")
 	if control != "" {
 		go func() {

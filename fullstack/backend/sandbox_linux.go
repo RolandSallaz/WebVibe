@@ -66,19 +66,24 @@ func filter(acme bool) seccomp.Filter {
 	return seccomp.Filter{NoNewPrivs: true, Flag: seccomp.FilterFlagTSync, Policy: seccomp.Policy{DefaultAction: seccomp.ActionAllow, Syscalls: []seccomp.SyscallGroup{group}}}
 }
 
-func protect(dir string, acme bool) error {
+func protect(dir string, acme bool) error      { return restrict(dir, true, acme, acme) }
+func protectAgent(dir string, cert bool) error { return restrict(dir, false, true, cert) }
+func restrict(dir string, database, acme, cert bool) error {
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
 		return errors.New("unsupported sandbox architecture")
 	}
-	db := filepath.Join(dir, "app.sqlite")
-	f, err := os.OpenFile(db+"-journal", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
-	if err != nil {
-		return err
-	}
-	f.Close()
 	const rw = unix.LANDLOCK_ACCESS_FS_READ_FILE | unix.LANDLOCK_ACCESS_FS_WRITE_FILE | unix.LANDLOCK_ACCESS_FS_TRUNCATE
-	rules := []ll.Rule{ll.PathAccess(rw, db, db+"-journal")}
-	if acme {
+	var rules []ll.Rule
+	if database {
+		db := filepath.Join(dir, "app.sqlite")
+		f, err := os.OpenFile(db+"-journal", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
+		if err != nil {
+			return err
+		}
+		f.Close()
+		rules = append(rules, ll.PathAccess(rw, db, db+"-journal"))
+	}
+	if cert {
 		cache := filepath.Join(dir, "acme")
 		if err := os.MkdirAll(cache, 0700); err != nil {
 			return err
@@ -86,8 +91,10 @@ func protect(dir string, acme bool) error {
 		if info, err := os.Lstat(cache); err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 			return errors.New("private ACME directory required")
 		}
-		rules = append(rules, ll.PathAccess(rw|unix.LANDLOCK_ACCESS_FS_READ_DIR|unix.LANDLOCK_ACCESS_FS_MAKE_REG|unix.LANDLOCK_ACCESS_FS_REMOVE_FILE, cache),
-			ll.ConnectTCP(443), ll.ConnectTCP(53),
+		rules = append(rules, ll.PathAccess(rw|unix.LANDLOCK_ACCESS_FS_READ_DIR|unix.LANDLOCK_ACCESS_FS_MAKE_REG|unix.LANDLOCK_ACCESS_FS_REMOVE_FILE, cache))
+	}
+	if acme {
+		rules = append(rules, ll.ConnectTCP(443), ll.ConnectTCP(53),
 			ll.ROFiles("/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf", "/etc/ssl/cert.pem", "/etc/pki/tls/certs/ca-bundle.crt").IgnoreIfMissing(),
 			ll.RODirs("/etc/ssl/certs", "/etc/pki/ca-trust/extracted").IgnoreIfMissing())
 		net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, address string) (net.Conn, error) {

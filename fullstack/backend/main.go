@@ -16,7 +16,8 @@ var assets = map[string]string{}
 
 func (a *App) handler(host string) http.Handler {
 
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var firewall shield
+	return firewall.wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -77,7 +78,7 @@ func (a *App) handler(host string) http.Handler {
 		typ := map[string]string{".html": "text/html", ".css": "text/css", ".js": "text/javascript"}[filepath.Ext(path)]
 		h.Set("Content-Type", typ+"; charset=utf-8")
 		io.WriteString(w, data)
-	})
+	}))
 }
 
 func (a *App) scheme() string {
@@ -87,6 +88,25 @@ func (a *App) scheme() string {
 	return "http://"
 }
 func main() {
+	var e error
+	policy, e = parsePolicy(rules)
+	if e != nil {
+		log.Fatal("invalid security.json")
+	}
+	if len(os.Args) == 2 {
+		switch os.Args[1] {
+		case "guard":
+			if err := guard(); err != nil {
+				log.Fatal(err)
+			}
+			return
+		case "cert-agent", "api-agent":
+			if err := agent(os.Args[1]); err != nil {
+				log.Fatal(err)
+			}
+			return
+		}
+	}
 	if len(os.Args) == 2 && (os.Args[1] == "serve" || os.Args[1] == "production-check") {
 		p, err := config()
 		if err != nil {
@@ -96,13 +116,13 @@ func main() {
 			if err = rehearse(p.dir); err != nil {
 				log.Fatal(err)
 			}
-			if err = sandboxCheck(os.Getenv("WV_ACME_EMAIL") != ""); err != nil {
+			if err = sandboxCheck(false); err != nil {
 				log.Fatal(err)
 			}
 			return
 		}
 		err = serveProduction(p)
-		if control := os.Getenv("WV_CONTROL"); control != "" {
+		if control := os.Getenv("WV_CONTROL"); control != "" && os.Getenv("WV_BINARY") == "" {
 			os.WriteFile(filepath.Join(control, "stopped"), nil, 0600)
 		}
 		if err != nil {

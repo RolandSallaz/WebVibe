@@ -4,7 +4,7 @@ import {readFileSync,rmSync,mkdtempSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
-import {build} from './deploy.js'
+import {build,attest} from './deploy.js'
 
 export function sshOptions(target,env=process.env) {
   const match=/^([a-z_][a-z0-9_-]{0,31})@([a-zA-Z0-9][a-zA-Z0-9.-]{0,252})$/.exec(target)
@@ -63,8 +63,9 @@ function linuxBuild(arch){
   const temp=mkdtempSync(join(tmpdir(),'wv-cross-'))
   try{
     const file=join(temp,'webvibe')
+    const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('WV_')&&k!=='SSH_AUTH_SOCK'))
     const result=spawnSync('go',['build','-mod=readonly','-trimpath','-o',file,'.'],{
-      cwd:'backend',windowsHide:true,env:{...process.env,GOOS:'linux',GOARCH:arch,CGO_ENABLED:'0',GOWORK:'off'},encoding:'utf8'})
+      cwd:'backend',windowsHide:true,env:{...env,GOOS:'linux',GOARCH:arch,CGO_ENABLED:'0',GOWORK:'off'},encoding:'utf8'})
     if(result.status!==0) throw Error(result.stderr||'Linux build failed')
     return readFileSync(file)
   }finally{rmSync(temp,{recursive:true,force:true})}
@@ -87,5 +88,5 @@ export async function sshDeploy(command,args) {
   if(!/^[a-z][a-z0-9_-]{0,47}$/.test(app)||!['amd64','arm64'].includes(arch)) throw Error('Invalid SSH app or architecture')
   const options=sshOptions(target)
   const bytes=command==='deploy'?linuxBuild(arch):Buffer.alloc(0)
-  return execute(options,remoteModule({app,arch,command,flags},bytes))
+  return execute(options,remoteModule({app,arch,command,flags,proof:command==='deploy'?attest(bytes,app):undefined},bytes))
 }

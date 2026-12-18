@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync } from 'node:fs'
 
 const catalog = {
+  guard:/guard|майнер|sentinel|карантин|quarantine|подпис.*релиз|wv-g\d/i,
   ssh:/ssh|vps|впс|удалённ.*сервер/i,
   deploy:/acme|ssl|откат|https|депло|разв[её]ртыван|продакш|production|deploy|tls|сертификат/i,
   fullstack:/fullstack|backend|фуллстек|б[еэ]кенд|сервер|\bgo\b/i,

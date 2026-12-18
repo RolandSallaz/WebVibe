@@ -74,7 +74,7 @@ func TestIsolation(t *testing.T) {
 		t.Fatal("leak")
 	}
 	for _, method := range []string{"GET", "PUT", "DELETE"} {
-		call(t, h, other, method, "fixture/1", sample, 404)
+		call(t, h, other, method, "fixture/1", map[string]string{"PUT": sample}[method], 404)
 	}
 	call(t, h, c, "PUT", "fixture/1", strings.Replace(sample, "7", "42", 1), 204)
 	got := call(t, h, c, "GET", "fixture/1", "", 200).Body.String()

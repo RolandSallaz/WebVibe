@@ -12,13 +12,19 @@ import { scenarios } from './scenarios.js'
 import pkg from '../package.json' with {type:'json'}
 
 async function main(command, name) {
-  if(command==='security'&&!process.argv.includes('--live')&&!process.argv.includes('--ssh')){
-    if(process.argv.slice(3).some(a=>a!=='--json'))throw Error('Invalid security arguments')
-    const report=(await import('./security.js')).auditProject()
-    if(!report.ok)process.exitCode=1
-    return console.log(JSON.stringify(report))
+  if(command==='security'){
+    const operation=name&&!name.startsWith('-')?name:''
+    if(operation)process.argv.splice(3,1)
+    if(['monitor','logs','integrity','quarantine','recover'].includes(operation))command=operation
+    else if(!process.argv.includes('--live')&&!process.argv.includes('--ssh')){
+      if(process.argv.slice(3).some(a=>a!=='--json'))throw Error('Invalid security arguments')
+      const report=operation==='keygen'?(await import('./deploy.js')).keygen():
+        (await import('./security.js')).securityReport(operation)
+      if(!report.ok)process.exitCode=1
+      return console.log(JSON.stringify(report))
+    }else if(operation&&operation!=='audit')throw Error('Invalid security operation')
   }
-  if (['security','deploy','status','stop'].includes(command)){
+  if (['security','deploy','status','stop','monitor','logs','integrity','quarantine','recover'].includes(command)){
     const args=process.argv.slice(3).filter(a=>command!=='security'||a!=='--live')
     const result=args.includes('--ssh')
       ? await (await import('./ssh.js')).sshDeploy(command,args)
@@ -51,6 +57,7 @@ async function main(command, name) {
     'wv db status | db migrate | users list | users create | users revoke <login>',
     'wv api GET|POST|PUT|DELETE <model>[/id] (JSON credentials and data on stdin)',
     'wv schema | wv crud (generate API and SQLite migration from backend/schema.json)',
+    'wv security [scan|audit|dependencies|sbom|keygen] | security monitor|logs|integrity|quarantine|recover',
     'wv security [--live] [--ssh user@host] [--json]',
     'wv deploy [--check] | status | stop (each supports --ssh user@host, JSON with TLS status)',
     'wv fullstack [--build | --verify] [--json] (trusted Go projects only)',
@@ -66,6 +73,13 @@ async function main(command, name) {
   const stack = command==='fullstack'
   const verify = command==='verify' || (stack && process.argv.includes('--verify'))
   const testing = verify || command==='audit'
+  if(stack||verify||command==='build'){
+    const result=(await import('./security.js')).scan('.')
+    if(!result.ok){
+      process.exitCode=1
+      return console.log(JSON.stringify(result))
+    }
+  }
   const { files, definitions, index, stats } = command === 'index' ? indexed() : project(undefined,{audit:testing})
   if (command !== 'check' && !testing) {
     mkdirSync('.ai',{recursive:true})

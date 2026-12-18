@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -14,7 +15,9 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -54,10 +57,21 @@ func TestACMEPolicy(t *testing.T) {
 	}
 }
 
+func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && (os.Args[1] == "cert-agent" || os.Args[1] == "api-agent") {
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
+
 // An isolated ACME directory signs a deliberately short initial certificate.
 // The second order must come from the manager's automatic renewal timer.
 func TestACMEIssueRenewAndReload(t *testing.T) {
 	dir := t.TempDir()
+	if e := os.Chmod(dir, 0700); e != nil {
+		t.Fatal(e)
+	}
 	const host = "site.example"
 	m := autoManager(host, "operator@example.org", dir)
 	key, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -158,6 +172,32 @@ func TestACMEIssueRenewAndReload(t *testing.T) {
 			cached, err := next.GetCertificate(hello)
 			if err != nil || cached.Leaf.SerialNumber.Int64() != 2 || issued.Load() != 2 {
 				t.Fatal("cache not reused")
+			}
+			if runtime.GOOS != "linux" || os.Getenv("WV_TEST_SANDBOX") == "1" {
+				for _, key := range []string{"WV_TLS_KEY", "WV_TLS_CERT", "WV_TLS_CA", "WV_BIND", "WV_LISTEN_PORT", "WV_REGISTRATION"} {
+					t.Setenv(key, "")
+				}
+				t.Setenv("WV_ACME_AGREE", "yes")
+				t.Setenv("WV_DATA", dir)
+				t.Setenv("WV_ORIGIN", "https://"+host)
+				t.Setenv("WV_ACME_EMAIL", "operator@example.org")
+				c, e := startAgent("cert-agent")
+				if e != nil {
+					t.Fatal(e)
+				}
+				defer c.in.Close()
+				pair, e := c.certificate(hello)
+				if e != nil || !bytes.Equal(pair.Certificate[0], cached.Certificate[0]) || pair.PrivateKey == nil {
+					t.Fatal("agent cache transfer", e)
+				}
+				broker, e := startAgent("api-agent")
+				if e != nil {
+					t.Fatal(e)
+				}
+				defer broker.in.Close()
+				if _, e = broker.call(request{URL: "https://127.0.0.1"}); e == nil {
+					t.Fatal("unexpected network access")
+				}
 			}
 			return
 		}

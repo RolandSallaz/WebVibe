@@ -21,6 +21,7 @@ type Migration struct {
 	SQL    []string
 }
 type App struct {
+	broker         *pipeClient
 	db             *sql.DB
 	models         Models
 	cookie         string
