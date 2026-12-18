@@ -44,14 +44,15 @@ test('Go scaffold includes source, immutable initial migration, CLI scripts and 
   }
   run(cwd,'create','demo','--go','--no-install')
   const site=join(cwd,'demo')
-  for(const path of ['backend/commands.go','backend/go.sum','backend/migrations/0001.json','example/client.js'])
+  for(const path of ['backend/production.go','backend/production_test.go','backend/commands.go','backend/go.sum','backend/migrations/0001.json','example/client.js'])
     assert.ok(existsSync(join(site,path)))
   const pkg=JSON.parse(readFileSync(join(site,'package.json')))
+  assert.equal(pkg.scripts.deploy,'wv deploy')
   assert.equal(pkg.scripts.verify,'wv fullstack --verify')
   assert.equal(JSON.parse(run(site,'schema')).projects.days,'integer')
   assert.equal(JSON.parse(run(site,'crud')).version,1)
-  for(const name of ['auth','database','fullstack']){
-    assert.ok(suggest('Go SQLite авторизация').includes(name))
+  for(const name of ['auth','database','fullstack','deploy']){
+    assert.ok(suggest('Go SQLite авторизация деплой').includes(name))
     assert.ok(run(site,'skill',name).length>100)
   }
 })

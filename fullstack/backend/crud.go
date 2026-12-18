@@ -60,7 +60,7 @@ func body(w http.ResponseWriter, r *http.Request) (Object, bool) {
 }
 func (a *App) api(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if r.Method != "GET" && (r.Header.Get("Origin") != "http://"+r.Host || r.Header.Get("X-WebVibe") != "1") {
+	if r.Method != "GET" && (r.Header.Get("Origin") != a.scheme()+r.Host || r.Header.Get("X-WebVibe") != "1") {
 		fail(w, 403)
 		return
 	}

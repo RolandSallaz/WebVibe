@@ -31,11 +31,11 @@ export function create(name,install=true,blank=false,go=false) {
     mkdirSync(name + '/backend')
     for (const file of pkg.files.filter(f=>f.startsWith('fullstack/backend/')))
       cpSync(new URL('../'+file,import.meta.url),name+'/'+file.slice('fullstack/'.length))
-    Object.assign(project.scripts,{schema:'wv schema',db:'wv db',users:'wv users',api:'wv api',crud:'wv crud',dev:'wv fullstack',start:'wv fullstack',build:'wv fullstack --build',
+    Object.assign(project.scripts,{deploy:'wv deploy',status:'wv status',stop:'wv stop',schema:'wv schema',db:'wv db',users:'wv users',api:'wv api',crud:'wv crud',dev:'wv fullstack',start:'wv fullstack',build:'wv fullstack --build',
       verify:'wv fullstack --verify',test:'wv fullstack --verify'})
   }
   writeFileSync(name + '/package.json',JSON.stringify(project,null,2) + '\n')
-  writeFileSync(name + '/.gitignore','node_modules/\ndist/\n.wv-audit/\n.env*\n*.log\n.ai/cache*.json\n.wv-data/\nbackend/assets_gen.go\nbin/\n')
+  writeFileSync(name + '/.gitignore','node_modules/\ndist/\n.wv-audit/\n.env*\n*.log\n.ai/cache*.json\n.wv-data/\n*.pem\n*.key\n*.sqlite*\nbackend/assets_gen.go\nbin/\n')
   if (install) {
     const args = ['install','--ignore-scripts','--no-fund','--no-audit']
     const options = {cwd:name,stdio:'inherit',windowsHide:true}

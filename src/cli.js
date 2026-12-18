@@ -12,6 +12,11 @@ import { scenarios } from './scenarios.js'
 import pkg from '../package.json' with {type:'json'}
 
 async function main(command, name) {
+  if (['deploy','status','stop'].includes(command)){
+    const result=await (await import('./deploy.js')).deploy(command,process.argv.slice(3))
+    if(!result.ok) process.exitCode=1
+    return console.log(JSON.stringify(result))
+  }
   if (command === '--version') return console.log(pkg.version)
   if (['db','users','api'].includes(command)) return (await import('./fullstack.js')).manage(process.argv.slice(2))
   if (command === 'schema' || command === 'crud') {
@@ -37,6 +42,7 @@ async function main(command, name) {
     'wv db status | db migrate | users list | users create | users revoke <login>',
     'wv api GET|POST|PUT|DELETE <model>[/id] (JSON credentials and data on stdin)',
     'wv schema | wv crud (generate API and SQLite migration from backend/schema.json)',
+    'wv deploy [--check] | status | stop (HTTPS on this host, JSON)',
     'wv fullstack [--build | --verify] [--json] (trusted Go projects only)',
     'wv map | inspect <Component> [--source] | context <Component> [--source]',
     'wv context --task "..." [--budget N] | impact <Component> | skill [name]',
@@ -122,7 +128,7 @@ async function main(command, name) {
 
 try { await main(process.argv[2], process.argv[3]) }
 catch (e) {
-  if (['db','users','api','crud','schema'].includes(process.argv[2]) || (['verify','audit','fullstack'].includes(process.argv[2]) && process.argv.includes('--json')))
+  if (['db','users','api','crud','schema','deploy','status','stop'].includes(process.argv[2]) || (['verify','audit','fullstack'].includes(process.argv[2]) && process.argv.includes('--json')))
     console.log(JSON.stringify({ok:false,error:diagnostic(e)}))
   else console.error(diagnostic(e))
   process.exitCode = 1

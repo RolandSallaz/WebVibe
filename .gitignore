@@ -6,6 +6,9 @@ dist/
 .ai/cache*.json
 .wv-audit/
 .wv-data/
+*.pem
+*.key
+*.sqlite*
 **/backend/assets_gen.go
 fullstack/.ai/
 bin/

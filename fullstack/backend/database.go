@@ -21,10 +21,12 @@ type Migration struct {
 	SQL    []string
 }
 type App struct {
-	db      *sql.DB
-	models  Models
-	cookie  string
-	limiter limiter
+	db             *sql.DB
+	models         Models
+	cookie         string
+	limiter        limiter
+	traffic        limiter
+	secure, closed bool
 }
 
 const base = `

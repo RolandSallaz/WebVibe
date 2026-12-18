@@ -55,7 +55,7 @@ export async function verifyGo(run) {
   go('test','-count=1','./...')
   const data = mkdtempSync(join(tmpdir(),'webvibe-'))
   const child = spawn(resolve(binary),[],{windowsHide:true,stdio:['ignore','pipe','inherit'],
-    env:{...process.env,WV_DATA:data,WV_PORT:'0'}})
+    env:{...process.env,WV_DATA:data,WV_PORT:'0',WV_ORIGIN:'',WV_TLS_KEY:'',WV_TLS_CERT:''}})
   const closed = once(child,'close')
   const lines = createInterface({input:child.stdout})
   try {

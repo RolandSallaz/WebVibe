@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"golang.org/x/crypto/argon2"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -17,19 +18,23 @@ import (
 
 type limiter struct {
 	sync.Mutex
-	start time.Time
-	count int
+	start  time.Time
+	counts map[string]int
 }
 
-func (l *limiter) allow() bool {
+func (l *limiter) allow(r *http.Request, limit int) bool {
 	l.Lock()
 	defer l.Unlock()
 	if time.Since(l.start) >= time.Minute {
 		l.start = time.Now()
-		l.count = 0
+		l.counts = make(map[string]int)
 	}
-	l.count++
-	return l.count <= 30
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if _, ok := l.counts[ip]; !ok && len(l.counts) >= 8192 {
+		return false
+	}
+	l.counts[ip]++
+	return l.counts[ip] <= limit
 }
 
 var slots = make(chan struct{}, 2)
@@ -56,7 +61,7 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
 			fail(w, 500)
 			return
 		}
-		reply(w, 200, map[string]string{"name": name})
+		reply(w, 200, Object{"name": name, "registration": !a.closed})
 		return
 	}
 	if r.Method != "POST" {
@@ -64,6 +69,14 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
 		return
 	}
 	cookie := &http.Cookie{Name: a.cookie, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1}
+	if a.secure {
+		cookie.Path = "/"
+		cookie.Secure = true
+	}
+	if action == "register" && a.closed {
+		fail(w, 403)
+		return
+	}
 	if action == "logout" {
 		if _, err := a.db.Exec("DELETE FROM sessions WHERE token=?", digest(r, a.cookie)); err != nil {
 			fail(w, 500)
@@ -88,7 +101,8 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
 		fail(w, 422)
 		return
 	}
-	if !a.limiter.allow() {
+	if !a.limiter.allow(r, 30) {
+		w.Header().Set("Retry-After", "60")
 		fail(w, 429)
 		return
 	}

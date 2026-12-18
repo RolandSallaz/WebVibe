@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -9,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 var assets = map[string]string{}
@@ -22,14 +22,39 @@ func (a *App) handler(host string) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("X-Frame-Options", "DENY")
+		if a.secure {
+			if r.TLS == nil {
+				w.WriteHeader(403)
+				return
+			}
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		origin := r.Header.Get("Origin")
 		site := r.Header.Get("Sec-Fetch-Site")
-		if r.Host != host || (origin != "" && origin != "http://"+host) || (site != "" && site != "none" && site != "same-origin") {
+		if r.Host != host || (origin != "" && origin != a.scheme()+host) || (site != "" && site != "none" && site != "same-origin") {
 			w.WriteHeader(403)
 			return
 		}
 		path := r.URL.Path
+		if path == "/healthz" && r.Method == "GET" {
+			if a.db.PingContext(r.Context()) != nil {
+				w.WriteHeader(503)
+				return
+			}
+			h.Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]string{"status": "ok", "release": os.Getenv("WV_RELEASE")})
+			return
+		}
 		if strings.HasPrefix(path, "/api/") {
+			if !a.traffic.allow(r, 300) {
+				h.Set("Retry-After", "60")
+				w.WriteHeader(429)
+				return
+			}
 			a.api(w, r)
 			return
 		}
@@ -55,7 +80,36 @@ func (a *App) handler(host string) http.Handler {
 	})
 }
 
+func (a *App) scheme() string {
+	if a.secure {
+		return "https://"
+	}
+	return "http://"
+}
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "serve" || os.Args[1] == "production-check") {
+		p, err := config()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if os.Args[1] == "production-check" {
+			if err = rehearse(p.dir); err != nil {
+				log.Fatal(err)
+			}
+			return
+		}
+		err = serveProduction(p)
+		if control := os.Getenv("WV_CONTROL"); control != "" {
+			os.WriteFile(filepath.Join(control, "stopped"), nil, 0600)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(os.Args) == 1 && (os.Getenv("WV_ORIGIN") != "" || os.Getenv("WV_TLS_CERT") != "" || os.Getenv("WV_TLS_KEY") != "") {
+		log.Fatal("use serve for HTTPS")
+	}
 	port := os.Getenv("WV_PORT")
 	if port == "" {
 		port = "4173"
@@ -70,6 +124,9 @@ func main() {
 		}
 		return
 	}
+	if _, err := os.Stat(filepath.Join(dir, ".production")); !os.IsNotExist(err) {
+		log.Fatal("production data requires HTTPS serve")
+	}
 	listener, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", port))
 	if err != nil {
 		log.Fatal(err)
@@ -81,7 +138,7 @@ func main() {
 	}
 	defer a.db.Close()
 	a.cookie += "_" + strings.Split(host, ":")[1]
-	server := http.Server{Handler: a.handler(host), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	server := newServer(a.handler(host))
 	fmt.Println("http://" + host)
 	log.Fatal(server.Serve(listener))
 }

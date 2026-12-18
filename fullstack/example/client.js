@@ -130,6 +130,8 @@ el('editor').onsubmit=run(async()=>{
   await list()
 })
 await run(async()=>{
-  if ((await api('auth/me')).name) await signedIn()
+  const me=await api('auth/me')
+  el('register').hidden=!me.registration
+  if (me.name) await signedIn()
 })()
 el('login').disabled=el('register').disabled=false
