@@ -19,10 +19,10 @@ function fixture(t){
 test('short diagnostics block unsafe builds without exposing literals',t=>{
   const dir=fixture(t)
   writeFileSync(join(dir,'example/client.js'),[
-    'eval(input)','node.innerHTML = text','exec.Command(path)','const secret="sensitive-value"',
-    'db.Query("SELECT id FROM t WHERE id="+raw)','http.HandleFunc("/api/admin", handler)',
+    'eval(input)','node.innerHTML = text','spawn(path)','const secret="sensitive-value"',
     'fetch("https://example.org")','atob(input)'
   ].join('\n'))
+  writeFileSync(join(dir,'backend/x.go'),'package main\nfunc x(){ db.Query("SELECT id FROM t WHERE id="+raw); http.HandleFunc("/api/admin", handler) }')
   writeFileSync(join(dir,'backend/security.json'),'{"mode":"strict","network":"open"}')
   const report=scan(dir)
   assert.equal(report.ok,false)

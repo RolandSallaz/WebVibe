@@ -1,0 +1,5 @@
+{
+  "agent": {"mode":"autonomous","sandbox":true,"maxRetries":3,"checkpoint":true,"contextBudget":300,"output":"brief"},
+  "quality": {"tests":true,"visual":true,"accessibility":true,"security":true},
+  "permissions": {"dependencies":"reviewed","network":"deny","secrets":"references","deploy":"approved-targets"}
+}

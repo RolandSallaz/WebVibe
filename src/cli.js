@@ -11,7 +11,32 @@ import { styles } from './design.js'
 import { scenarios } from './scenarios.js'
 import pkg from '../package.json' with {type:'json'}
 
+import {brief,delta,smart,symbol,explain} from './intelligence.js'
+import {tokens} from './analysis.js'
+
+const compact=process.argv.includes('--brief')
+if(compact)process.argv.splice(process.argv.indexOf('--brief'),1)
+function print(result){
+  if(result?.ok===false)process.exitCode=1
+  console.log(JSON.stringify(compact?brief(result):result))
+}
 async function main(command, name) {
+  const rest=process.argv.slice(3)
+  if(['plan','auto','doctor','fix','test','checkpoint','restore','diff','review','ready','trail','memory','sandbox'].includes(command))
+    return print(await (await import('./autonomy.js')).run(command,rest))
+  if(['vault','backup'].includes(command))return print(await (await import('./storage.js')).manage(command,rest))
+  if(command==='security'&&name==='firewall')return print((await import('./firewall.js')).firewall(rest.slice(1)))
+  if(command==='symbol')return print(symbol(name))
+  if(command==='explain')return print(explain(name))
+  if(command==='context'&&name==='--delta')return print(delta())
+  if(command==='context'&&name==='--task'&&[2,4].includes(rest.length)&&(rest.length===2||rest[2]==='--budget'))
+    return print(smart(rest[1],rest[3]===undefined?undefined:Number(rest[3])))
+  if(command==='tokens'&&name==='--budget'){
+    const budget=Number(rest[1])
+    if(!Number.isInteger(budget)||budget<1)throw Error('Expected positive budget')
+    const used=tokens(readFileSync(0,'utf8').trim())
+    return print({ok:used<=budget,used,budget})
+  }
   if(command==='security'){
     const operation=name&&!name.startsWith('-')?name:''
     if(operation)process.argv.splice(3,1)
@@ -21,7 +46,7 @@ async function main(command, name) {
       const report=operation==='keygen'?(await import('./deploy.js')).keygen():
         (await import('./security.js')).securityReport(operation)
       if(!report.ok)process.exitCode=1
-      return console.log(JSON.stringify(report))
+      return print(report)
     }else if(operation&&operation!=='audit')throw Error('Invalid security operation')
   }
   if (['security','deploy','status','stop','monitor','logs','integrity','quarantine','recover'].includes(command)){
@@ -30,7 +55,7 @@ async function main(command, name) {
       ? await (await import('./ssh.js')).sshDeploy(command,args)
       : await (await import('./deploy.js')).deploy(command,args)
     if(!result.ok) process.exitCode=1
-    return console.log(JSON.stringify(result))
+    return print(result)
   }
   if (command === '--version') return console.log(pkg.version)
   if (['db','users','api'].includes(command)) return (await import('./fullstack.js')).manage(process.argv.slice(2))
@@ -47,11 +72,14 @@ async function main(command, name) {
   if (commands.includes(command)) {
     const result = query(process.argv.slice(2))
     if (command === 'skill') return console.log(name ? result : result.join(' '))
-    return console.log(JSON.stringify(result))
+    return print(result)
   }
   if (command === 'dev') command = 'preview'
   const usage = [
-    'wv verify [--json] (check, browser audit, scenarios, production build)',
+    'wv plan TASK | auto TASK [--apply|--session] | doctor | fix | review | ready | test --changed | sandbox',
+    'wv checkpoint | diff [id] | restore [id] | trail | memory | context --delta | symbol [file.function]',
+    'wv tokens --budget N < input | explain CODE | security firewall [--online] | vault init|put|list | backup create|verify|restore',
+    'wv verify [--json|--brief] (check, browser audit, scenarios, production build)',
     'wv add --list | add <template> [Name] | audit [--route /path] [--screenshots] [--json]',
     'wv create <name> [--blank | --go] [--no-install] | dev | preview | check [--compact] | build',
     'wv db status | db migrate | users list | users create | users revoke <login>',
@@ -105,19 +133,22 @@ async function main(command, name) {
     if (verify && at>=0) throw Error('Use audit --route for partial checks')
     if (at>=0 && !process.argv[at+1]) throw Error('Missing route')
     const {audit} = await import('./audit.js')
-    const run = origin => audit(files,index.routes,{origin,verify,tests:verify?scenarios():[],
+    const subset=command==='verify'&&process.argv.includes('--subset')?JSON.parse(process.argv[process.argv.indexOf('--subset')+1]):null
+    if(subset&&(!Array.isArray(subset)||!subset.length||subset.some(p=>!Object.hasOwn(index.routes,p))))throw Error('Invalid route subset')
+    const run = origin => audit(files,index.routes,{origin,verify,subset,tests:verify?scenarios().filter(s=>!subset||subset.includes(s.route)):[],
       screenshots:verify || process.argv.includes('--screenshots'),
       route:at<0 ? undefined : process.argv[at+1]})
     const report = stack ? await (await import('./fullstack.js')).verifyGo(run) : await run()
     report.ok = !report.issues.length
-    if (verify && report.ok) {
+    if(subset)report.partial=true
+    if (verify && report.ok && !subset) {
       if (stack) report.binary = binary
       else {
         await main('build')
         report.build = 'dist/'
       }
     }
-    if (process.argv.includes('--json')) console.log(JSON.stringify(report))
+    if (compact||process.argv.includes('--json')) print(report)
     else {
       for (const i of report.issues) console.log(i.code,i.at,i.path+'@'+i.width,i.scheme||'',i.detail)
       console.log('WebVibe:',report.pages.length,'views,',report.scenarios.length,'scenarios,',report.issues.length,'issues',report.directory || '')
@@ -156,7 +187,7 @@ async function main(command, name) {
 
 try { await main(process.argv[2], process.argv[3]) }
 catch (e) {
-  if (['db','users','api','crud','schema','security','deploy','status','stop'].includes(process.argv[2]) || (['verify','audit','fullstack'].includes(process.argv[2]) && process.argv.includes('--json')))
+  if (compact||['plan','auto','doctor','fix','test','checkpoint','restore','diff','review','ready','trail','memory','sandbox','vault','backup','db','users','api','crud','schema','security','deploy','status','stop'].includes(process.argv[2]) || (['verify','audit','fullstack'].includes(process.argv[2]) && process.argv.includes('--json')))
     console.log(JSON.stringify({ok:false,error:diagnostic(e)}))
   else console.error(diagnostic(e))
   process.exitCode = 1

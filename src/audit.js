@@ -79,8 +79,8 @@ async function inspectPage() {
   return issues
 }
 
-export async function audit(files,routes,{screenshots=false,route,tests=[],verify=false,origin=virtual}={}) {
-  const paths = route ? [route] : [...new Set(['/',...Object.keys(routes).filter(k=>k!=='*')])]
+export async function audit(files,routes,{screenshots=false,route,subset,tests=[],verify=false,origin=virtual}={}) {
+  const paths = subset || (route ? [route] : [...new Set(['/',...Object.keys(routes).filter(k=>k!=='*')])])
   if (paths.some(p=>!p.startsWith('/') || /[\s#?]/.test(p))) throw Error('Expected a hash route such as /preview')
   const executablePath = browserPath() || (verify && !process.env.WV_OFFLINE && installChrome())
   if (!executablePath) throw Error('Install Chromium with npx playwright-core install chromium or set WV_CHROMIUM')
@@ -102,7 +102,7 @@ export async function audit(files,routes,{screenshots=false,route,tests=[],verif
         if (origin!==virtual && url.origin===origin) return r.continue()
         if (url.origin!==origin || !files.has(file)) return r.abort()
         const type = file.endsWith('.js')?'javascript':file.split('.').pop()
-        return r.fulfill({contentType:'text/'+type+'; charset=utf-8',body:files.get(file)})
+        return r.fulfill({headers:{'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},contentType:'text/'+type+'; charset=utf-8',body:files.get(file)})
       })
       return page
     }

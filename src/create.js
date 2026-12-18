@@ -10,6 +10,7 @@ export function create(name,install=true,blank=false,go=false) {
     throw Error('Use a new lowercase project name, e.g. my-site')
   // Atomic creation: an existing directory (even empty) is never updated.
   mkdirSync(name)
+  cpSync(new URL('../webvibe.json',import.meta.url),name+'/webvibe.json')
   cpSync(new URL('../AGENTS.md',import.meta.url),name + '/AGENTS.md',{force:false,errorOnExist:true})
   cpSync(new URL('../.ai/skills/',import.meta.url),name + '/.ai/skills',{recursive:true})
   cpSync(fileURLToPath(new URL(go?'../fullstack/example/':'../example/',import.meta.url)),name + '/example',

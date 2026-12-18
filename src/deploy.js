@@ -32,7 +32,9 @@ export function attest(bytes,app='default'){
   if(privateKey.asymmetricKeyType!=='ed25519')throw Error('Expected Ed25519')
   const digest=hashBytes('sha256').update(bytes).digest('hex')
   const inputs=['backend/security.json','backend/go.mod','backend/go.sum']
-  const manifest=JSON.stringify({format:'WebVibe/1',app,digest,inputs:inputs.map(hashFile)})
+  const sequence=Number(process.env.WV_RELEASE_SEQ??Date.now())
+  if(!Number.isSafeInteger(sequence)||sequence<1)throw Error('Invalid release sequence')
+  const manifest=JSON.stringify({format:'WebVibe/2',app,digest,sequence,inputs:inputs.map(hashFile)})
   return {manifest,signature:sign(null,Buffer.from(manifest),privateKey).toString('base64')}
 }
 export function authenticate(digest,proof,app='default'){
@@ -41,7 +43,12 @@ export function authenticate(digest,proof,app='default'){
   if(key.asymmetricKeyType!=='ed25519'||!verifySignature(null,Buffer.from(proof.manifest),key,Buffer.from(proof.signature,'base64')))
     throw Error('Invalid release signature')
   const m=JSON.parse(proof.manifest)
-  if(m.format!=='WebVibe/1'||m.app!==app||m.digest!==digest)throw Error('Release identity mismatch')
+  if(m.format!=='WebVibe/2'||m.app!==app||m.digest!==digest||!Number.isSafeInteger(m.sequence)||m.sequence<1)throw Error('Release identity mismatch')
+  return m.sequence
+}
+export function checkSequence(sequence,floor,recovery=false){
+  if(!Number.isSafeInteger(floor)||floor<0||!Number.isSafeInteger(sequence)||(recovery?sequence!==floor:sequence<=floor))
+    throw Error('Release replay or downgrade rejected')
 }
 function heartbeat(dir){
   try{
@@ -123,13 +130,13 @@ function inspect(folder,active){
 }
 
 export function build() {
-  if(!existsSync('backend/production.go')||!existsSync('backend/guard.go')||!existsSync('backend/security.json')) throw Error('Expected a WebVibe 1.3+ Go backend')
+  if(!existsSync('backend/production.go')||!existsSync('backend/watch.go')||!existsSync('backend/security.json')) throw Error('Expected a WebVibe 1.4+ Go backend')
   const env={...process.env}
   for (const key of Object.keys(env)) if (key.startsWith('WV_') && !['WV_OFFLINE','WV_CHROMIUM'].includes(key)) delete env[key]
   delete env.SSH_AUTH_SOCK
   delete env.SSH_AGENT_PID
   const cli=fileURLToPath(new URL('./cli.js',import.meta.url))
-  const deps=spawnSync(process.execPath,[cli,'security','dependencies'],{windowsHide:true,encoding:'utf8',env})
+  const deps=spawnSync(process.execPath,[cli,'security','firewall'],{windowsHide:true,encoding:'utf8',env:{...env,WV_DEPENDENCY_PIN:process.env.WV_DEPENDENCY_PIN||''}})
   if(deps.status!==0)throw Error('Dependency check failed: '+(deps.stdout||deps.stderr||'').slice(0,500))
   const result=spawnSync(process.execPath,[cli,'fullstack','--verify','--json'],
     {windowsHide:true,encoding:'utf8',env,maxBuffer:8*1024*1024})
@@ -191,10 +198,14 @@ async function stop(folder,pid) {
 export async function deploy(command,args,artifact,proof) {
   if(!['status','stop','deploy','security','logs','monitor','quarantine','recover','integrity'].includes(command))throw Error('Unknown operation')
   const app=process.env.WV_SSH_APP||'default'
+  let sequence
   function candidate(){
     const file=artifact||build()
     if(!artifact)proof=attest(readFileSync(file),app)
-    authenticate(hashFile(file),proof,app)
+    sequence=authenticate(hashFile(file),proof,app)
+    if(existsSync(state)&&!existsSync(counter))throw Error('Missing release sequence. Review deployment state')
+    const floor=existsSync(counter)?JSON.parse(readFileSync(counter,'utf8')):0
+    checkSequence(sequence,floor,command==='recover')
     return verify(file)
   }
   if(args.some(a=>a!=='--json'&&(a!=='--check'||command!=='deploy'))) throw Error('Unexpected deploy option')
@@ -207,6 +218,7 @@ export async function deploy(command,args,artifact,proof) {
   }
   const releases=join(root,'releases')
   const state=join(releases,'active.json')
+  const counter=join(releases,'sequence.json')
   const origin=process.env.WV_ORIGIN
   if(command==='deploy'&&args.includes('--check')) {
     candidate()
@@ -296,7 +308,9 @@ export async function deploy(command,args,artifact,proof) {
       const log=openSync(join(dir,'server.log'),'a',0o600)
       let child
       try {
-        const spec=launchSpec(join(dir,filename),['guard'],{...serverEnv(),WV_BINARY:release.digests.binary,WV_CONFIG:release.digests.config,WV_RELEASE:release.id,WV_CONTROL:dir,WV_STAGE:stage?'1':''})
+        const alerts=process.env.WV_ALERT?{WV_ALERT:process.env.WV_ALERT,WV_VAULT:process.env.WV_VAULT||'',WV_VAULT_KEY:process.env.WV_VAULT_KEY||''}:{}
+        if(alerts.WV_ALERT&&!/^vault:[a-z][a-z0-9_-]{0,47}$/.test(alerts.WV_ALERT))throw Error('Expected vault reference')
+        const spec=launchSpec(join(dir,filename),['guard'],{...serverEnv(),...alerts,WV_BINARY:release.digests.binary,WV_CONFIG:release.digests.config,WV_RELEASE:release.id,WV_CONTROL:dir,WV_STAGE:stage?'1':''})
         child=spawn(spec.file,spec.args,{windowsHide:true,detached:true,stdio:['ignore',log,log],env:spec.env})
       } finally {closeSync(log)}
       let failure
@@ -311,7 +325,12 @@ export async function deploy(command,args,artifact,proof) {
           if(await healthy(origin,release.id,process.env.WV_ACME_EMAIL?15000:2000)){
             if(!heartbeat(dir).ok)continue
             if(process.platform==='linux'&&!Object.values(inspect(dir,release).checks).every(Boolean))throw Error('Linux runtime controls not verified')
-            if(stage) writeFileSync(join(dir,'ready'),'',{flag:'wx',mode:0o600})
+            if(stage){
+              const pending=counter+'.'+randomUUID()
+              writeFileSync(pending,JSON.stringify(sequence),{flag:'wx',mode:0o600})
+              renameSync(pending,counter)
+              writeFileSync(join(dir,'ready'),'',{flag:'wx',mode:0o600})
+            }
             return
           }
         }

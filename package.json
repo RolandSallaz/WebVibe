@@ -1,6 +1,6 @@
 {
   "name": "webvibe",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -49,6 +49,7 @@
     "example",
     "fullstack/example",
     "AGENTS.md",
+    "webvibe.json",
     "SECURITY.md",
     ".ai/skills",
     "fullstack/backend/go.mod",
@@ -59,6 +60,7 @@
     "fullstack/backend/shield.go",
     "fullstack/backend/security.json",
     "fullstack/backend/guard.go",
+    "fullstack/backend/watch.go",
     "fullstack/backend/agent.go",
     "fullstack/backend/sentinel_test.go",
     "fullstack/backend/main.go",

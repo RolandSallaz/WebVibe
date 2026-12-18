@@ -76,3 +76,29 @@ func TestEgress(t *testing.T) {
 		}
 	}
 }
+
+func TestTrends(t *testing.T) {
+	var history trend
+	for i := 0; i < 30; i++ {
+		history.observe(&guardSample{CPU: 5, RSS: 32000}, false)
+	}
+	for i := 0; i < 15; i++ {
+		s := guardSample{CPU: 96, RSS: 110000, TCP: 30}
+		history.observe(&s, false)
+		if s.Quarantine || strings.Contains(strings.Join(s.Signals, ","), "miner") {
+			t.Fatal("load alone", s)
+		}
+		if i == 0 && len(s.Signals) != 3 {
+			t.Fatal(s)
+		}
+	}
+	s := guardSample{CPU: 96, RSS: 110000}
+	history.observe(&s, true)
+	if !strings.Contains(strings.Join(s.Signals, ","), "possible-miner") || s.Quarantine {
+		t.Fatal(s)
+	}
+	t.Setenv("WV_ALERT", "inline-secret")
+	if _, err := webhook(); err == nil {
+		t.Fatal("inline secret")
+	}
+}

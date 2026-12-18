@@ -40,14 +40,18 @@ function post(path){
 try{
   const gen=spawnSync('go',['run','testcert/main.go',dir],{windowsHide:true})
   assert.equal(gen.status,0,gen.stderr.toString())
+  env.WV_DEPENDENCY_PIN=cli(['security','firewall'],undefined,{WV_DEPENDENCY_PIN:''},false).pin
+  assert.match(env.WV_DEPENDENCY_PIN,/^[a-f0-9]{64}$/)
   env.WV_SIGNING_KEY=join(dir,'test-sign.key')
   env.WV_VERIFY_KEY=cli(['security','keygen']).WV_VERIFY_KEY
   cli(['users','create'],user)
   cli(['deploy','--check'],undefined,{WV_ORIGIN:'https://wrong.example:'+port},false)
   assert.ok(cli(['deploy','--check']).checked)
-  const first=cli(['deploy'])
+  const first=cli(['deploy'],undefined,{WV_RELEASE_SEQ:'100'})
   assert.ok(first.running)
   try{
+    const replay=cli(['deploy'],undefined,{WV_RELEASE_SEQ:'100'},false)
+    assert.match(replay.error,/replay/)
     assert.equal((await post('register')).statusCode,403)
     const local=spawnSync(firstExe(first),[],{env:{...env,WV_TLS_CERT:'',WV_TLS_KEY:'',WV_ORIGIN:''},timeout:3000,windowsHide:true})
     assert.equal(local.status,1)

@@ -3,6 +3,7 @@ import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {analyzeJS,analyzeGo} from './ast.js'
 import pkg from '../package.json' with {type:'json'}
 import baseline from './security-baseline.json' with {type:'json'}
 
@@ -47,7 +48,11 @@ const rules=[
 function source(path){return readFileSync(path,'utf8').replaceAll('\r\n','\n')}
 export function scan(root='.'){
   const issues=[]
+  const goFiles=Object.create(null)
   let total=0
+  function findings(file,result){
+    for(const {Line,Rule} of result.Issues||[])issue(file,Rule,Line,rules[Rule-1]?.[1]||'Fix syntax')
+  }
   function issue(file,n,line,fix){
     if(++total<=12)issues.push({code:'WV-G'+n,file,line,fix})
   }
@@ -66,9 +71,12 @@ export function scan(root='.'){
         }catch{issue(f,10,1,'Use strict, deny and optional DNS allow list')}
       }
       if(baseline[f]===createHash('sha256').update(text).digest('hex'))continue
+      const js=/\.[cm]?js$/.test(f),go=f.endsWith('.go')
+      if(go)goFiles[f]=text
+      if(js)findings(f,analyzeJS(text,f.endsWith('.cjs')))
       for(const [i,line] of text.split('\n').entries()){
         if(/^\s*\/\//.test(line))continue
-        for(const [j,[pattern,fix]] of rules.entries())if(pattern.test(line))issue(f,j+1,i+1,fix)
+        for(const [j,[pattern,fix]] of rules.entries())if((!js&&!go||j===3||j===7&&!line.includes('atob'))&&pattern.test(line))issue(f,j+1,i+1,fix)
       }
     }
   }
@@ -79,6 +87,7 @@ export function scan(root='.'){
   }
   if(existsSync(join(root,'backend/go.mod'))&&!existsSync(join(root,'backend/security.json')))
     issue('backend/security.json',10,1,'Restore policy')
+  for(const [file,result] of Object.entries(analyzeGo(goFiles)))findings(file,result)
   return {ok:!total,total,issues}
 }
 

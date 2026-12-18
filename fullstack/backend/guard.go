@@ -165,6 +165,15 @@ func guard() error {
 	if len(policy.Allow) > 0 {
 		allowed++
 	}
+	hook, err := webhook()
+	if err != nil {
+		return err
+	}
+	for _, k := range []string{"WV_ALERT", "WV_VAULT", "WV_VAULT_KEY"} {
+		os.Unsetenv(k)
+	}
+	var history trend
+	var sent time.Time
 	cmd := exec.Command(exe, "serve")
 	cmd.Stderr = os.Stderr
 	life, e := cmd.StdinPipe()
@@ -191,10 +200,15 @@ func guard() error {
 		prev = now
 		a, b := check()
 		s.decide(a, b, s.Children > allowed, outbound)
+		history.observe(&s, outbound)
 		if !visible {
 			s.Signals = append(s.Signals, "limited")
 		}
 		key := fmt.Sprint(s.Signals)
+		if hook != "" && !s.Quarantine && len(s.Signals) > 0 && key != prior && time.Since(sent) > time.Minute {
+			sent = now
+			go notify(hook, s)
+		}
 		err = publish(dir, s, key != prior)
 		prior = key
 		if err != nil || s.Quarantine {
@@ -203,7 +217,11 @@ func guard() error {
 			if err != nil {
 				return err
 			}
-			return os.WriteFile(filepath.Join(dir, "quarantine"), []byte(key), 0600)
+			err = os.WriteFile(filepath.Join(dir, "quarantine"), []byte(key), 0600)
+			if hook != "" {
+				notify(hook, s)
+			}
+			return err
 		}
 		select {
 		case err = <-done:

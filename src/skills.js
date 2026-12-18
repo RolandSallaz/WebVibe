@@ -1,6 +1,16 @@
 import { lstatSync, readFileSync } from 'node:fs'
 
 const catalog = {
+  autonomy:/автоном|autonomy|wv auto/i,
+  planning:/планирован|planning/i,
+  'self-repair':/самоисправ|self.repair/i,
+  'token-budget':/бюджет токен|token budget/i,
+  context:/контекст|context/i,
+  'code-review':/ревью|code review/i,
+  'incident-response':/инцидент|incident/i,
+  dependencies:/зависимост|dependencies|firewall/i,
+  backup:/резервн|backup/i,
+  'agent-sandbox':/agent sandbox|изоляци.*агент/i,
   guard:/guard|майнер|sentinel|карантин|quarantine|подпис.*релиз|wv-g\d/i,
   ssh:/ssh|vps|впс|удалённ.*сервер/i,
   deploy:/acme|ssl|откат|https|депло|разв[её]ртыван|продакш|production|deploy|tls|сертификат/i,
