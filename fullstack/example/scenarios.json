@@ -1,0 +1,27 @@
+[
+  {"name":"account-and-project","route":"/","steps":[
+    ["visible","#register:enabled"],
+    ["fill","#name","demo_{width}"],
+    ["fill","#password","example-pass-for-tests"],
+    ["click","#register"],
+    ["fill","#field-title","Атлас"],
+    ["fill","#field-days","21"],
+    ["click","#save"],
+    ["visible","#records li"],
+    ["click","#records button:first-of-type"],
+    ["value","#field-title","Атлас"],
+    ["fill","#field-title","Календарь"],
+    ["click","#save"],
+    ["hidden","#cancel"],
+    ["reload","page"],
+    ["click","#records button:first-of-type"],
+    ["value","#field-title","Календарь"],
+    ["click","#logout"],
+    ["fill","#name","demo_{width}"],
+    ["fill","#password","example-pass-for-tests"],
+    ["click","#login"],
+    ["click","#records button:last-of-type"],
+    ["click","#records button:last-of-type"],
+    ["text","#records","Здесь пока нет записей."]
+  ]}
+]

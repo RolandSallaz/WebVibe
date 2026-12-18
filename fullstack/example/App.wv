@@ -1,0 +1,33 @@
+main.wv-container
+  header.wv-row
+    strong | WebVibe
+    button.wv-button id="logout" type="button" hidden="true" | Выйти
+  section.wv-grid id="welcome" animate="fade-up"
+    div.copy
+      div.calendar aria-hidden="true"
+        span | 01
+        small | ПЛАН
+      h1.wv-title | Мои проекты
+      p.wv-muted | Планируйте сроки и отмечайте готовые проекты. Ваши записи хранятся на этом устройстве.
+    form.wv-panel id="auth"
+      label for="name" | Логин
+      input.wv-input id="name" autocomplete="username" required="true" maxlength="32" aria-describedby="login-hint"
+      small.wv-muted id="login-hint" | 3–32 символа, латиница, цифры и _
+      label for="password" | Пароль
+      input.wv-input id="password" type="password" autocomplete="current-password" required="true" minlength="12" aria-describedby="pass-hint"
+      small.wv-muted id="pass-hint" | Минимум 12 символов
+      button.wv-button.wv-primary id="login" type="submit" disabled="true" | Войти
+      button.wv-button id="register" type="submit" disabled="true" | Создать аккаунт
+  section id="desk" hidden="true"
+    div.wv-row
+      h1.wv-title id="heading" tabindex="-1" | Мои проекты
+      select.wv-input id="model" aria-label="Раздел"
+    div.wv-grid
+      form.wv-panel id="editor"
+        div id="fields"
+        button.wv-button.wv-primary id="save" type="submit" | Добавить
+        button.wv-button id="cancel" type="button" hidden="true" | Отмена
+      div
+        ul id="records"
+        button.wv-button id="more" type="button" hidden="true" | Показать ещё
+  p.wv-error id="message" role="alert"

@@ -5,3 +5,7 @@ dist/
 .DS_Store
 .ai/cache*.json
 .wv-audit/
+.wv-data/
+**/backend/assets_gen.go
+fullstack/.ai/
+bin/

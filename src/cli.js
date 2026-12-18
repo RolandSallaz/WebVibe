@@ -13,8 +13,15 @@ import pkg from '../package.json' with {type:'json'}
 
 async function main(command, name) {
   if (command === '--version') return console.log(pkg.version)
+  if (['db','users','api'].includes(command)) return (await import('./fullstack.js')).manage(process.argv.slice(2))
+  if (command === 'schema' || command === 'crud') {
+    if (process.argv.slice(3).some(arg=>arg!=='--json')) throw Error('Unexpected option')
+    const {generate,migration}=await import('./crud.js')
+    const result=command==='schema'?migration(JSON.parse(readFileSync('backend/schema.json','utf8'))).models:generate()
+    return console.log(JSON.stringify(result))
+  }
   if (command === 'add') return console.log((await import('./generate.js')).add(name,process.argv[4]))
-  if (command === 'create') return create(name,!process.argv.includes('--no-install'),process.argv.includes('--blank'))
+  if (command === 'create') return create(name,!process.argv.includes('--no-install'),process.argv.includes('--blank'),process.argv.includes('--go'))
   if (command === 'mcp') return (await import('./mcp.js')).serve()
   if (command === 'daemon') return session()
   if (commands.includes(command)) {
@@ -26,7 +33,11 @@ async function main(command, name) {
   const usage = [
     'wv verify [--json] (check, browser audit, scenarios, production build)',
     'wv add --list | add <template> [Name] | audit [--route /path] [--screenshots] [--json]',
-    'wv create <name> [--blank] [--no-install] | dev | preview | check [--compact] | build',
+    'wv create <name> [--blank | --go] [--no-install] | dev | preview | check [--compact] | build',
+    'wv db status | db migrate | users list | users create | users revoke <login>',
+    'wv api GET|POST|PUT|DELETE <model>[/id] (JSON credentials and data on stdin)',
+    'wv schema | wv crud (generate API and SQLite migration from backend/schema.json)',
+    'wv fullstack [--build | --verify] [--json] (trusted Go projects only)',
     'wv map | inspect <Component> [--source] | context <Component> [--source]',
     'wv context --task "..." [--budget N] | impact <Component> | skill [name]',
     'wv index [Component] [--stats] | tokens [Component]',
@@ -34,9 +45,10 @@ async function main(command, name) {
     'Optional adapter: wv mcp'
   ].join('\n')
   if (!command || command === '--help') return console.log(usage)
-  if (!['preview', 'check', 'build', 'index','audit','verify'].includes(command))
+  if (!['fullstack', 'preview', 'check', 'build', 'index','audit','verify'].includes(command))
     throw Error(usage)
-  const verify = command==='verify'
+  const stack = command==='fullstack'
+  const verify = command==='verify' || (stack && process.argv.includes('--verify'))
   const testing = verify || command==='audit'
   const { files, definitions, index, stats } = command === 'index' ? indexed() : project(undefined,{audit:testing})
   if (command !== 'check' && !testing) {
@@ -50,18 +62,30 @@ async function main(command, name) {
   }
   files.set('index.html',readFileSync('example/index.html','utf8'))
   files.set('theme.css',styles())
+  let binary
+  if (stack) {
+    const {compileGo,serveGo} = await import('./fullstack.js')
+    const clean = verify ? project().files : files
+    for (const key of ['index.html','theme.css']) clean.set(key,files.get(key))
+    binary = compileGo(clean)
+    if (!verify) return process.argv.includes('--build') ? console.log('Built bin/webvibe') : serveGo()
+  }
   if (testing) {
     const at = process.argv.indexOf('--route')
     if (verify && at>=0) throw Error('Use audit --route for partial checks')
     if (at>=0 && !process.argv[at+1]) throw Error('Missing route')
     const {audit} = await import('./audit.js')
-    const report = await audit(files,index.routes,{verify,tests:verify?scenarios():[],
+    const run = origin => audit(files,index.routes,{origin,verify,tests:verify?scenarios():[],
       screenshots:verify || process.argv.includes('--screenshots'),
       route:at<0 ? undefined : process.argv[at+1]})
+    const report = stack ? await (await import('./fullstack.js')).verifyGo(run) : await run()
     report.ok = !report.issues.length
     if (verify && report.ok) {
-      await main('build')
-      report.build = 'dist/'
+      if (stack) report.binary = binary
+      else {
+        await main('build')
+        report.build = 'dist/'
+      }
     }
     if (process.argv.includes('--json')) console.log(JSON.stringify(report))
     else {
@@ -77,7 +101,7 @@ async function main(command, name) {
   }
   mkdirSync('dist',{recursive:true})
   for (const [name, data] of files) writeFileSync('dist/' + name, data)
-  if (process.argv[2]!=='verify') console.log('Built dist/')
+  if (!['verify','fullstack'].includes(process.argv[2])) console.log('Built dist/')
   if (command !== 'preview') return
   createServer((req,res) => {
     res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'")
@@ -98,7 +122,7 @@ async function main(command, name) {
 
 try { await main(process.argv[2], process.argv[3]) }
 catch (e) {
-  if (['verify','audit'].includes(process.argv[2]) && process.argv.includes('--json'))
+  if (['db','users','api','crud','schema'].includes(process.argv[2]) || (['verify','audit','fullstack'].includes(process.argv[2]) && process.argv.includes('--json')))
     console.log(JSON.stringify({ok:false,error:diagnostic(e)}))
   else console.error(diagnostic(e))
   process.exitCode = 1

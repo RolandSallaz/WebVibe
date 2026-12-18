@@ -6,8 +6,9 @@ import { checkPath, request } from './api.js'
 
 export function checkForm(config) {
   if (!config || typeof config !== 'object' || Array.isArray(config) ||
-      Object.keys(config).some(k => !['path','input','output'].includes(k)))
-    throw Error('Expected path, input and output only')
+      Object.keys(config).some(k => !['path','input','output','restore'].includes(k)))
+    throw Error('Unexpected form option')
+  if (config.restore !== undefined && typeof config.restore !== 'boolean') throw Error('Expected boolean restore')
   const {path,input,output} = config
   checkPath(path)
   checkSchema(input)
@@ -72,6 +73,20 @@ export function createForm(config,send=request) {
     }
   }
   reset()
+  if (config.restore) {
+    const controller = active = new AbortController()
+    state.pending = true
+    send(path,{output:input,signal:controller.signal}).then(values => {
+      if (active === controller) batch(() => {
+        state.values = values
+        state.valid = true
+      })
+    }).catch(() => {
+      if (active === controller) state.error = 'LOAD'
+    }).finally(() => {
+      if (active === controller) { active = null; state.pending = false }
+    })
+  }
   cleanup(cancel)
   return {state,set,reset,submit,cancel}
 }

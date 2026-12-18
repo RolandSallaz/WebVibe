@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { exercise } from './scenarios.js'
 
 export const widths = [360,768,1440]
-const origin = 'http://webvibe.invalid'
+const virtual = 'http://webvibe.invalid'
 
 export function browserPath() {
   if (process.env.WV_CHROMIUM) {
@@ -79,7 +79,7 @@ async function inspectPage() {
   return issues
 }
 
-export async function audit(files,routes,{screenshots=false,route,tests=[],verify=false}={}) {
+export async function audit(files,routes,{screenshots=false,route,tests=[],verify=false,origin=virtual}={}) {
   const paths = route ? [route] : [...new Set(['/',...Object.keys(routes).filter(k=>k!=='*')])]
   if (paths.some(p=>!p.startsWith('/') || /[\s#?]/.test(p))) throw Error('Expected a hash route such as /preview')
   const executablePath = browserPath() || (verify && !process.env.WV_OFFLINE && installChrome())
@@ -99,6 +99,7 @@ export async function audit(files,routes,{screenshots=false,route,tests=[],verif
       await page.route('**/*',r=>{
         const url = new URL(r.request().url())
         const file = url.pathname==='/' ? 'index.html' : url.pathname.slice(1)
+        if (origin!==virtual && url.origin===origin) return r.continue()
         if (url.origin!==origin || !files.has(file)) return r.abort()
         const type = file.endsWith('.js')?'javascript':file.split('.').pop()
         return r.fulfill({contentType:'text/'+type+'; charset=utf-8',body:files.get(file)})
@@ -122,7 +123,7 @@ export async function audit(files,routes,{screenshots=false,route,tests=[],verif
     }
     for (const test of tests) for (const width of [360,1440]) {
       const page = await open(test.route,width,'light')
-      const issue = await exercise(page,test)
+      const issue = await exercise(page,test,origin)
       if (issue) {
         if (screenshots) {
           issue.file = join(report.directory,'failure-'+report.scenarios.length+'.png')

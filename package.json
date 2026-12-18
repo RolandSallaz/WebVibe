@@ -1,6 +1,6 @@
 {
   "name": "webvibe",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -11,6 +11,7 @@
     "wv": "src/cli.js"
   },
   "scripts": {
+    "fullstack": "cd fullstack && node ../src/cli.js fullstack",
     "build": "node src/cli.js build",
     "check": "node src/cli.js check",
     "start": "node src/cli.js preview",
@@ -44,9 +45,20 @@
   "files": [
     "src",
     "example",
+    "fullstack/example",
     "AGENTS.md",
     "SECURITY.md",
-    ".ai/skills"
+    ".ai/skills",
+    "fullstack/backend/go.mod",
+    "fullstack/backend/go.sum",
+    "fullstack/backend/main.go",
+    "fullstack/backend/database.go",
+    "fullstack/backend/auth.go",
+    "fullstack/backend/commands.go",
+    "fullstack/backend/crud.go",
+    "fullstack/backend/main_test.go",
+    "fullstack/backend/schema.json",
+    "fullstack/backend/migrations/0001.json"
   ],
   "dependencies": {
     "acorn": "8.19.2",

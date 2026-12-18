@@ -1,0 +1,31 @@
+main { max-width: 62rem }
+header, footer { padding-block: 1.5rem; font-size: .95rem }
+header { justify-content: space-between; border-bottom: 1px solid var(--wv-border) }
+header strong { letter-spacing: -.055em; font-size: 1.4rem }
+section { --wv-column: 22rem; --wv-gap: clamp(2rem,6vw,6rem); padding-block: clamp(2rem,10vh,7rem); align-items: center }
+.copy p { max-width: 34ch }
+.calendar { display: grid; place-items: center; width: 6.5rem; background: var(--wv-accent); color: var(--wv-on-accent); border-radius: 1rem; padding: .6rem; transform: rotate(-6deg); margin: 0 0 2rem .25rem }
+.calendar span { line-height: 1.2; font-size: 2.6rem; font-weight: 700; max-width: 100%; overflow: hidden }
+.calendar small { font-size: .75rem; font-weight: 600; letter-spacing: .16em }
+form { border: 1px solid var(--wv-border); box-shadow: 0 16px 48px #0b17460a }
+label { display: block; font-weight: 600; margin-bottom: .5rem }
+form .wv-error { display: block; font-size: .9rem; min-height: 2rem }
+form button { width: 100%; min-height: 3.2rem }
+.status p { margin: 1rem 0 0 }
+form small { display: block; margin: .35rem 0 1.25rem }
+form button + button { margin-top: .75rem }
+#desk { padding-block: 2rem }
+#desk .wv-row { margin-bottom: 2rem; justify-content: space-between }
+#desk select { width: auto }
+#desk .wv-grid { align-items: start; padding: 0; gap: 2rem }
+#fields input { margin-bottom: 1rem }
+#fields input[type=checkbox] { width: 26px; height: 26px }
+#records { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere }
+#records li { padding-bottom: 1rem; border-bottom: 1px solid var(--wv-border) }
+#records button { margin: .25rem .5rem .25rem 0 }
+footer { border-top: 1px solid var(--wv-border) }
+@media (max-width: 44rem) {
+  .calendar { float: right; margin: 0 0 1rem .8rem; width: 4.6rem }
+  .calendar span { font-size: 1.7rem }
+  section { --wv-gap: 1rem }
+}

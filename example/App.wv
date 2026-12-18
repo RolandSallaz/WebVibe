@@ -10,7 +10,7 @@ div.shell.wv-container
       a href="#/" | Счётчик
       a href="#/history" | История ({steps})
       a href="#/preview" | План
-    span.version | v0.8.0
+    span.version | v0.9.0
   main
     route / Counter
     route /history History

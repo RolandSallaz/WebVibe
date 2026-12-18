@@ -1,0 +1,13 @@
+{
+  "models": {
+    "projects": {
+      "days": "integer",
+      "done": "boolean",
+      "title": "text"
+    }
+  },
+  "sql": [
+    "CREATE TABLE \"wv_projects\" (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, \"days\" INTEGER NOT NULL, \"done\" INTEGER NOT NULL, \"title\" TEXT NOT NULL) STRICT",
+    "CREATE INDEX \"idx_projects\" ON \"wv_projects\" (owner_id,id)"
+  ]
+}

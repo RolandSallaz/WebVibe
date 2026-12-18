@@ -3,7 +3,7 @@ import { emit, validName } from './expressions.js'
 import { effects } from './design.js'
 import { safeURL } from './policy.js'
 const tags = new Set('main header footer section article aside nav div span p h1 h2 h3 h4 h5 h6 ul ol li strong small button output img a label input textarea select option br hr em i b pre code table thead tbody tr th td details summary dialog figure figcaption time progress form fieldset legend'.split(' '))
-const attrsAllowed = new Set('id class title alt role type placeholder value disabled checked hidden readonly required multiple selected width height loading tabindex min max step for lang dir'.split(' '))
+const attrsAllowed = new Set('id class title alt role type autocomplete minlength maxlength placeholder value disabled checked hidden readonly required multiple selected width height loading tabindex min max step for lang dir'.split(' '))
 
 const quote = JSON.stringify
 const identifier = /^[a-zA-Z_]\w*$/
