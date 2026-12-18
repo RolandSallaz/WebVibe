@@ -12,7 +12,7 @@ async function remote({app,arch,command,flags,digest},encoded) {
     const config=JSON.parse(readFileSync(configFile,'utf8'))
     for(const k of Object.keys(process.env)) if(k.startsWith('WV_')) delete process.env[k]
     for(const [k,v] of Object.entries(config)){
-      if(!/^WV_(DATA|BIND|LISTEN_PORT|ORIGIN|REGISTRATION|TLS_CERT|TLS_KEY|TLS_CA|ACME_EMAIL|ACME_AGREE)$/.test(k)||typeof v!=='string')
+      if(!/^WV_(DATA|CGROUP|BIND|LISTEN_PORT|ORIGIN|REGISTRATION|TLS_CERT|TLS_KEY|TLS_CA|ACME_EMAIL|ACME_AGREE)$/.test(k)||typeof v!=='string')
         throw Error('Unknown VPS config option')
       process.env[k]=v
     }

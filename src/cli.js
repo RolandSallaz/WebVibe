@@ -2,7 +2,7 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { project } from './project.js'
-import { preview } from './preview.js'
+import { preview,previewAllowed } from './preview.js'
 import { create } from './create.js'
 import { diagnostic } from './context.js'
 import { indexed } from './index-cache.js'
@@ -12,8 +12,14 @@ import { scenarios } from './scenarios.js'
 import pkg from '../package.json' with {type:'json'}
 
 async function main(command, name) {
-  if (['deploy','status','stop'].includes(command)){
-    const args=process.argv.slice(3)
+  if(command==='security'&&!process.argv.includes('--live')&&!process.argv.includes('--ssh')){
+    if(process.argv.slice(3).some(a=>a!=='--json'))throw Error('Invalid security arguments')
+    const report=(await import('./security.js')).auditProject()
+    if(!report.ok)process.exitCode=1
+    return console.log(JSON.stringify(report))
+  }
+  if (['security','deploy','status','stop'].includes(command)){
+    const args=process.argv.slice(3).filter(a=>command!=='security'||a!=='--live')
     const result=args.includes('--ssh')
       ? await (await import('./ssh.js')).sshDeploy(command,args)
       : await (await import('./deploy.js')).deploy(command,args)
@@ -45,6 +51,7 @@ async function main(command, name) {
     'wv db status | db migrate | users list | users create | users revoke <login>',
     'wv api GET|POST|PUT|DELETE <model>[/id] (JSON credentials and data on stdin)',
     'wv schema | wv crud (generate API and SQLite migration from backend/schema.json)',
+    'wv security [--live] [--ssh user@host] [--json]',
     'wv deploy [--check] | status | stop (each supports --ssh user@host, JSON with TLS status)',
     'wv fullstack [--build | --verify] [--json] (trusted Go projects only)',
     'wv map | inspect <Component> [--source] | context <Component> [--source]',
@@ -117,9 +124,13 @@ async function main(command, name) {
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('X-Frame-Options','DENY')
+    res.setHeader('Cross-Origin-Resource-Policy','same-origin')
+    res.setHeader('Cache-Control','no-store')
+    if (!previewAllowed(req)) return res.writeHead(403).end()
     const path = req.url.split('?')[0]
     if (path === '/api/preview' && definitions.project)
       return preview(req,res,definitions.project.input)
+    if (!['GET','HEAD'].includes(req.method)) return res.writeHead(405,{Allow:'GET, HEAD'}).end()
     if (path === '/favicon.ico') return res.writeHead(204).end()
     const file = path === '/' ? 'index.html' : path.slice(1)
     if (!files.has(file)) return res.writeHead(404).end()
@@ -131,7 +142,7 @@ async function main(command, name) {
 
 try { await main(process.argv[2], process.argv[3]) }
 catch (e) {
-  if (['db','users','api','crud','schema','deploy','status','stop'].includes(process.argv[2]) || (['verify','audit','fullstack'].includes(process.argv[2]) && process.argv.includes('--json')))
+  if (['db','users','api','crud','schema','security','deploy','status','stop'].includes(process.argv[2]) || (['verify','audit','fullstack'].includes(process.argv[2]) && process.argv.includes('--json')))
     console.log(JSON.stringify({ok:false,error:diagnostic(e)}))
   else console.error(diagnostic(e))
   process.exitCode = 1

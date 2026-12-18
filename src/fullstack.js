@@ -8,7 +8,8 @@ import { createInterface } from 'node:readline'
 
 const binary = 'bin/webvibe' + (process.platform==='win32'?'.exe':'')
 function go(...args) {
-  const result = spawnSync('go',args,{cwd:'backend',encoding:'utf8',windowsHide:true})
+  const result = spawnSync('go',args,{cwd:'backend',encoding:'utf8',windowsHide:true,
+    env:{...process.env,CGO_ENABLED:'0',GOWORK:'off'}})
   if (result.error) throw Error('Expected backend/ and Go 1.26+ in PATH: '+result.error.message)
   if (result.status!==0) throw Error((result.stderr+result.stdout).trim().slice(-3000))
 }
@@ -41,7 +42,7 @@ export function compileGo(files) {
   if (existsSync(generated) && !readFileSync(generated,'utf8').startsWith(marker))
     throw Error('Refusing to overwrite '+generated)
   writeFileSync(generated,marker+'\npackage main\nfunc init(){assets=map[string]string{\n'+entries.join('\n')+'\n}}\n')
-  go('build','-trimpath','-o',resolve(binary),'.')
+  go('build','-mod=readonly','-trimpath','-o',resolve(binary),'.')
   return binary
 }
 

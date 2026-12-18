@@ -96,6 +96,9 @@ func main() {
 			if err = rehearse(p.dir); err != nil {
 				log.Fatal(err)
 			}
+			if err = sandboxCheck(os.Getenv("WV_ACME_EMAIL") != ""); err != nil {
+				log.Fatal(err)
+			}
 			return
 		}
 		err = serveProduction(p)

@@ -31,7 +31,7 @@ export function create(name,install=true,blank=false,go=false) {
     mkdirSync(name + '/backend')
     for (const file of pkg.files.filter(f=>f.startsWith('fullstack/backend/')))
       cpSync(new URL('../'+file,import.meta.url),name+'/'+file.slice('fullstack/'.length))
-    Object.assign(project.scripts,{deploy:'wv deploy',status:'wv status',stop:'wv stop',schema:'wv schema',db:'wv db',users:'wv users',api:'wv api',crud:'wv crud',dev:'wv fullstack',start:'wv fullstack',build:'wv fullstack --build',
+    Object.assign(project.scripts,{security:'wv security',deploy:'wv deploy',status:'wv status',stop:'wv stop',schema:'wv schema',db:'wv db',users:'wv users',api:'wv api',crud:'wv crud',dev:'wv fullstack',start:'wv fullstack',build:'wv fullstack --build',
       verify:'wv fullstack --verify',test:'wv fullstack --verify'})
   }
   writeFileSync(name + '/package.json',JSON.stringify(project,null,2) + '\n')

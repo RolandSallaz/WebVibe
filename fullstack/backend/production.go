@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"golang.org/x/crypto/acme/autocert"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -189,6 +191,9 @@ func copyDatabase(dir, dst string) error {
 }
 
 func serveProduction(p production) error {
+	if err := requireLimits(); err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp", p.addr)
 	if err != nil {
 		return err
@@ -217,6 +222,25 @@ func serveProduction(p production) error {
 		return err
 	}
 	defer a.db.Close()
+	// Open a single report before lockdown. The application cannot open other
+	// files for writing in its release directory after this point.
+	var report *os.File
+	if path := os.Getenv("WV_CONTROL"); path != "" {
+		report, err = os.OpenFile(filepath.Join(path, "sandbox.json"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+		if err != nil {
+			return err
+		}
+		defer report.Close()
+	}
+	if err = protect(p.dir, os.Getenv("WV_ACME_EMAIL") != ""); err != nil {
+		return err
+	}
+	if report != nil {
+		if err = json.NewEncoder(report).Encode(map[string]any{"pid": os.Getpid(), "linux": runtime.GOOS == "linux", "release": os.Getenv("WV_RELEASE"), "acme": os.Getenv("WV_ACME_EMAIL") != ""}); err != nil {
+			return err
+		}
+		report.Close()
+	}
 	a.secure = true
 	a.closed = !p.register
 	a.cookie = "__Host-wv_session"

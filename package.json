@@ -1,6 +1,6 @@
 {
   "name": "webvibe",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -52,6 +52,9 @@
     ".ai/skills",
     "fullstack/backend/go.mod",
     "fullstack/backend/go.sum",
+    "fullstack/backend/sandbox_linux.go",
+    "fullstack/backend/sandbox_other.go",
+    "fullstack/backend/sandbox_linux_test.go",
     "fullstack/backend/main.go",
     "fullstack/backend/production.go",
     "fullstack/backend/production_test.go",

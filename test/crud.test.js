@@ -48,8 +48,12 @@ test('Go scaffold includes source, immutable initial migration, CLI scripts and 
     assert.ok(existsSync(join(site,path)))
   const pkg=JSON.parse(readFileSync(join(site,'package.json')))
   assert.equal(pkg.scripts.deploy,'wv deploy')
+  assert.equal(pkg.scripts.security,'wv security')
+  assert.ok(existsSync(join(site,'backend/sandbox_linux.go')))
   assert.equal(pkg.scripts.verify,'wv fullstack --verify')
   assert.equal(JSON.parse(run(site,'schema')).projects.days,'integer')
+  assert.ok(run(site,'skill','sandbox').includes('Landlock'))
+  assert.ok(suggest('sandbox').includes('security'))
   assert.equal(JSON.parse(run(site,'crud')).version,1)
   for(const name of ['auth','database','fullstack','deploy','ssh']){
     assert.ok(suggest('Go SQLite авторизация деплой SSH').includes(name))

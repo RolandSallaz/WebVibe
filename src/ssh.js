@@ -64,7 +64,7 @@ function linuxBuild(arch){
   try{
     const file=join(temp,'webvibe')
     const result=spawnSync('go',['build','-mod=readonly','-trimpath','-o',file,'.'],{
-      cwd:'backend',windowsHide:true,env:{...process.env,GOOS:'linux',GOARCH:arch,CGO_ENABLED:'0'},encoding:'utf8'})
+      cwd:'backend',windowsHide:true,env:{...process.env,GOOS:'linux',GOARCH:arch,CGO_ENABLED:'0',GOWORK:'off'},encoding:'utf8'})
     if(result.status!==0) throw Error(result.stderr||'Linux build failed')
     return readFileSync(file)
   }finally{rmSync(temp,{recursive:true,force:true})}

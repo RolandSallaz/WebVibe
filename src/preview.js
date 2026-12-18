@@ -1,5 +1,14 @@
 import { validate } from './validation.js'
 
+// Match the bound loopback address even when DNS resolves another host to it.
+export function previewAllowed(req) {
+  const h=req.headers
+  const host='127.0.0.1:4173'
+  return h.host===host && (!('origin' in h) || h.origin==='http://'+host) &&
+    (!('sec-fetch-site' in h) || ['none','same-origin'].includes(h['sec-fetch-site'])) &&
+    req.url.startsWith('/') && !req.url.startsWith('//')
+}
+
 // Local demo only. No persistence or external calls.
 export async function preview(req,res,schema) {
   const finish = (status,data={}) => {

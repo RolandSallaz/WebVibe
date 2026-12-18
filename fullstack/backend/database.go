@@ -87,7 +87,7 @@ func openApp(dir string) (*App, error) {
 	}
 	db.SetMaxOpenConns(1)
 	fail := func(err error) (*App, error) { db.Close(); return nil, err }
-	if _, err = db.Exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000"); err != nil {
+	if _, err = db.Exec("PRAGMA journal_mode=PERSIST; PRAGMA temp_store=MEMORY; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000"); err != nil {
 		return fail(err)
 	}
 	entries, err := history.ReadDir("migrations")
