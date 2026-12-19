@@ -125,7 +125,10 @@ func command(dir string, args []string) error {
 	h := a.handler("127.0.0.1")
 	var cookie *http.Cookie
 	send := func(method, path string, data Object) *httptest.ResponseRecorder {
-		b, _ := json.Marshal(data)
+		var b []byte
+		if method == http.MethodPost || method == http.MethodPut {
+			b, _ = json.Marshal(data)
+		}
 		r := httptest.NewRequest(method, "http://127.0.0.1/api/"+path, bytes.NewReader(b))
 		r.Header.Set("Origin", "http://127.0.0.1")
 		r.Header.Set("X-WebVibe", "1")

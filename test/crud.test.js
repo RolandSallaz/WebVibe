@@ -60,3 +60,24 @@ test('Go scaffold includes source, immutable initial migration, CLI scripts and 
     assert.ok(run(site,'skill',name).length>100)
   }
 })
+
+test('local API sends bodyless GET and DELETE through the same request policy',t=>{
+  const root=folder(t)
+  const cli=fileURLToPath(new URL('../src/cli.js',import.meta.url))
+  const cwd=join(root,'demo')
+  const credentials={name:'buyer',password:'test-only-password-123'}
+  function run(args,data){
+    const r=spawnSync(process.execPath,[cli,...args],{
+      cwd:args[0]==='create'?root:cwd,encoding:'utf8',timeout:120000,
+      input:JSON.stringify({...credentials,data}),env:{...process.env,WV_DATA:join(root,'data'),WV_STATE:join(root,'state')}
+    })
+    assert.equal(r.status,0,r.stderr+r.stdout)
+    if(args[0]!=='create')return JSON.parse(r.stdout)
+  }
+  run(['create','demo','--go','--no-install'])
+  run(['users','create'])
+  const {id}=run(['api','POST','projects'],{title:'demo',days:3,done:false})
+  assert.equal(run(['api','GET','projects'])[0].id,id)
+  assert.equal(run(['api','DELETE','projects/'+id]).ok,true)
+  assert.deepEqual(run(['api','GET','projects']),[])
+})

@@ -9,13 +9,17 @@
 Нужны Node.js, npm и Go 1.26+ в PATH. Первичная сборка загружает зависимости Go. Для запуска собранного приложения достаточно одного исполняемого файла и доступного для записи каталога.
 
 ~~~sh
-npx --yes --package=https://codeload.github.com/RolandSallaz/WebVibe/tar.gz/refs/tags/v1.5.0 webvibe create my-app --go
+npx --yes --package=https://codeload.github.com/RolandSallaz/WebVibe/tar.gz/refs/tags/v1.5.1 webvibe create my-app --go
 cd my-app
 npm run verify
 npm run dev
 ~~~
 
 Откройте http://127.0.0.1:4173, создайте аккаунт и добавьте проект. Сборка через `npm run build` создаёт bin/webvibe или bin/webvibe.exe. По умолчанию это локальный режим разработки. Перед работой прочитайте [модель безопасности](SECURITY.md). В клоне движка после npm ci доступны npm run fullstack и npm run fullstack -- --verify. Тест перезапуска запускается из fullstack через node restart.mjs после сборки.
+
+## 1.5.1
+
+Исправлен локальный CLI для api GET и DELETE. Служебные запросы теперь отправляются без тела. Для перехода с 1.5.0 обновите зависимость, lockfile и backend/commands.go. Проверки HTTP на сервере сохранены.
 
 ## 1.5.0 Autonomous Core
 
@@ -315,12 +319,12 @@ Guard работает в фоне до остановки приложения.
 Команда для установки из тега GitHub без зависимости от публикации WebVibe в npm. Нужны Node.js 26, npm и доступ в интернет.
 
 ```sh
-npx --yes --package=https://codeload.github.com/RolandSallaz/WebVibe/tar.gz/refs/tags/v1.5.0 webvibe create my-site --blank
+npx --yes --package=https://codeload.github.com/RolandSallaz/WebVibe/tar.gz/refs/tags/v1.5.1 webvibe create my-site --blank
 cd my-site
 npm run dev
 ```
 
-По умолчанию зависимость закреплена за тегом GitHub. Флаг `--blank` создаёт пустую страницу со стилями и инструкциями. Для демо со счётчиком, историей и формой уберите этот флаг. Версия 1.5.0 распространяется через GitHub. Опция `--no-install` пропускает установку зависимостей. Создавайте сайт в новой папке. Редактируйте файлы в `example/` и перезапускайте `npm run dev` после правок.
+По умолчанию зависимость закреплена за тегом GitHub. Флаг `--blank` создаёт пустую страницу со стилями и инструкциями. Для демо со счётчиком, историей и формой уберите этот флаг. Версия 1.5.1 распространяется через GitHub. Опция `--no-install` пропускает установку зависимостей. Создавайте сайт в новой папке. Редактируйте файлы в `example/` и перезапускайте `npm run dev` после правок.
 
 ## Автономная проверка сайта
 

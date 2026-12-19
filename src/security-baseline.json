@@ -15,7 +15,7 @@
   "backend/acme_test.go": "deb43b5ad1d8f5945049e5ed5bb3edf36c8a9b1ecce0be777cd336e946fd7dd6",
   "backend/database.go": "9bff4fb1a895160ec55db54bec8164e65cac215f49171fed11bb741a400792c6",
   "backend/auth.go": "389cadcc9674a94116172121e5f05d2b5bcd499f9358135165fd572dbb0f2e83",
-  "backend/commands.go": "85b11c63ce6250094e0c05ab18e617cfc2c6e8cb71e9cbe738039cdf9933703d",
+  "backend/commands.go": "9649309ef2bb1e2f108c0959d333e0bcb2e060dbeff7bf038dabeb861301095e",
   "backend/crud.go": "2c969baa1abaaf2e25cc44bb1226949a77ff1280c94e32ddf4b377f02a8cbbc2",
   "backend/main_test.go": "d1086d899cd8296c6f77a057b2b8dedf6ddfdcd0bb13f030446d47203e1a2d84",
   "backend/core_test.go": "73ad0c7b259dfbff69b114e5d70bc35d779d45d185b5495cb8569eaf55f8c93b",
