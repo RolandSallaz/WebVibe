@@ -43,6 +43,39 @@ func command(dir string, args []string) error {
 		return err
 	}
 	defer a.db.Close()
+	if len(args) == 4 && args[0] == "users" && args[1] == "role" && validLogin(args[2]) {
+		role := args[3]
+		if _, ok := access.Roles[role]; !ok && role != "-" {
+			return fmt.Errorf("unknown role")
+		}
+		tx, e := a.db.Begin()
+		if e != nil {
+			return e
+		}
+		defer tx.Rollback()
+		var id int64
+		if e = tx.QueryRow("SELECT id FROM users WHERE name=?", args[2]).Scan(&id); e != nil {
+			return e
+		}
+		if _, e = tx.Exec("DELETE FROM roles WHERE user_id=?", id); e != nil {
+			return e
+		}
+		if role != "-" {
+			if _, e = tx.Exec("INSERT INTO roles VALUES(?,?)", id, role); e != nil {
+				return e
+			}
+		}
+		if _, e = tx.Exec("DELETE FROM sessions WHERE user_id=?", id); e != nil {
+			return e
+		}
+		if _, e = tx.Exec("DELETE FROM challenges WHERE user_id=?", id); e != nil {
+			return e
+		}
+		if e = tx.Commit(); e != nil {
+			return e
+		}
+		return out.Encode(Object{"ok": true})
+	}
 	switch op {
 	case "db migrate":
 		return out.Encode(Object{"applied": len(entries)})
@@ -65,7 +98,7 @@ func command(dir string, args []string) error {
 		}
 		return out.Encode(names)
 	}
-	if len(args) == 3 && args[0] == "users" && args[1] == "revoke" && username.MatchString(args[2]) {
+	if len(args) == 3 && args[0] == "users" && args[1] == "revoke" && validLogin(args[2]) {
 		res, err := a.db.Exec("DELETE FROM sessions WHERE user_id=(SELECT id FROM users WHERE name=?)", args[2])
 		if err != nil {
 			return err

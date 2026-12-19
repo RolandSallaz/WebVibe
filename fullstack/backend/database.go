@@ -42,7 +42,7 @@ func migrate(db *sql.DB, scripts [][]byte) (Models, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec(base); err != nil {
+	if _, err = tx.Exec(base + identityTables); err != nil {
 		return nil, err
 	}
 	var count int

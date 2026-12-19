@@ -16,7 +16,7 @@ function go(...args) {
 
 export function manage(args) {
   args=args.filter(a=>a!=='--json')
-  if (!/^(db (status|migrate)|users (list|create|revoke [a-z0-9_]{3,32})|api (GET|POST|PUT|DELETE) [a-z][a-z0-9_]*(\/[0-9]+)?)$/.test(args.join(' ')) ||
+  if (!/^(db (status|migrate)|users (list|create|role [a-z0-9_.+@-]{3,254} ([a-z][a-z0-9_]{0,39}|-)|revoke [a-z0-9_.+@-]{3,254})|api (GET|POST|PUT|DELETE) [a-z][a-z0-9_]*(\/[0-9]+)?)$/.test(args.join(' ')) ||
       args.some(a=>/\s/.test(a))) throw Error('Invalid arguments. See wv --help')
   if (args[0]==='db' && args[1]==='migrate') generate()
   const result=spawnSync('go',['run','.',...args],{cwd:'backend',windowsHide:true,
@@ -31,7 +31,8 @@ export function compileGo(files) {
   generate()
   if (existsSync('example/client.js')) {
     const schema=JSON.parse(readFileSync('backend/schema.json','utf8'))
-    files.set('client.js','const models = '+JSON.stringify(schema)+'\n'+readFileSync('example/client.js','utf8'))
+    const access=JSON.parse(readFileSync('backend/access.json','utf8'))
+    files.set('client.js','const access = '+JSON.stringify(access)+'\nconst models = '+JSON.stringify(schema)+'\n'+readFileSync('example/client.js','utf8'))
     files.set('main.js',files.get('main.js')+"\nimport('./client.js')\n")
   }
   mkdirSync('bin',{recursive:true})

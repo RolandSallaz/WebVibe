@@ -55,6 +55,10 @@ func (a *App) user(r *http.Request) (int64, string, error) {
 	return id, name, err
 }
 func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
+	if action == "sessions" || action == "revoke-others" {
+		a.sessionAction(w, r, action)
+		return
+	}
 	if action == "me" && r.Method == "GET" {
 		_, name, err := a.user(r)
 		if err != nil && err != sql.ErrNoRows {
@@ -73,6 +77,10 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
 		cookie.Path = "/"
 		cookie.Secure = true
 	}
+	if action == "bind" || action == "confirm" {
+		a.finishKey(w, r, action, cookie)
+		return
+	}
 	if action == "register" && a.closed {
 		fail(w, 403)
 		return
@@ -86,7 +94,7 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
 		reply(w, 200, struct{}{})
 		return
 	}
-	if action != "login" && action != "register" {
+	if action != "login" && action != "register" && action != "enroll" {
 		fail(w, 404)
 		return
 	}
@@ -97,7 +105,7 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
 	name, _ := data["name"].(string)
 	name = strings.ToLower(name)
 	password, _ := data["password"].(string)
-	if len(data) != 2 || !username.MatchString(name) || utf8.RuneCountInString(password) < 12 || len(password) > 256 {
+	if len(data) != 2 || !validLogin(name) || utf8.RuneCountInString(password) < 12 || len(password) > 256 {
 		fail(w, 422)
 		return
 	}
@@ -116,7 +124,7 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
 	var id int64
 	salt := make([]byte, 16)
 	want := make([]byte, 32)
-	if action == "login" {
+	if action != "register" {
 		err := a.db.QueryRow("SELECT id,salt,hash FROM users WHERE name=?", name).Scan(&id, &salt, &want)
 		if err != nil && err != sql.ErrNoRows {
 			fail(w, 500)
@@ -126,9 +134,29 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
 		rand.Read(salt)
 	}
 	hash := argon2.IDKey([]byte(password), salt, 2, 19456, 1, 32)
-	if action == "login" && (subtle.ConstantTimeCompare(hash, want) != 1 || id == 0) {
+	if action != "register" && (subtle.ConstantTimeCompare(hash, want) != 1 || id == 0) {
 		fail(w, 401)
 		return
+	}
+	if action != "register" {
+		u, e := a.member(id)
+		if e != nil {
+			fail(w, 500)
+			return
+		}
+		if action == "enroll" {
+			uid, _, e := a.user(r)
+			if !access.Passkeys || uid != id || e != nil || len(u.credentials) != 0 {
+				fail(w, 403)
+				return
+			}
+			a.beginKey(w, r, u, true)
+			return
+		}
+		if len(u.credentials) > 0 {
+			a.beginKey(w, r, u, false)
+			return
+		}
 	}
 	tx, err := a.db.Begin()
 	if err != nil {
@@ -147,6 +175,17 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
 			return
 		}
 	}
+	if action == "login" {
+		var n int
+		if tx.QueryRow("SELECT count(*) FROM passkeys WHERE user_id=?", id).Scan(&n) != nil || n != 0 {
+			fail(w, 401)
+			return
+		}
+	}
+	a.issue(w, r, cookie, tx, id, name)
+}
+func (a *App) issue(w http.ResponseWriter, r *http.Request, cookie *http.Cookie, tx *sql.Tx, id int64, name string) {
+	var err error
 	token := make([]byte, 32)
 	rand.Read(token)
 	cookie.Value = hex.EncodeToString(token)
@@ -157,7 +196,12 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request, action string) {
 		fail(w, 500)
 		return
 	}
-	if _, err = tx.Exec("INSERT INTO sessions VALUES(?,?,?)", key[:], id, now+86400); err != nil || tx.Commit() != nil {
+	if _, err = tx.Exec("INSERT INTO sessions VALUES(?,?,?)", key[:], id, now+86400); err != nil {
+		fail(w, 500)
+		return
+	}
+	ua := sha256.Sum256([]byte(r.UserAgent()))
+	if _, err = tx.Exec("INSERT INTO clients VALUES(?,?,?)", key[:], ua[:], now); err != nil || tx.Commit() != nil {
 		fail(w, 500)
 		return
 	}

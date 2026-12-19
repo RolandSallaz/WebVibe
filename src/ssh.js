@@ -78,7 +78,7 @@ export function remoteModule(options,bytes){
   return engine+'\n'+runner+'\nawait remote('+JSON.stringify(params)+',"'+bytes.toString('base64')+'")\n'
 }
 
-export async function sshDeploy(command,args) {
+export async function sshDeploy(command,args,verified) {
   const at=args.indexOf('--ssh')
   const target=args[at+1]
   const flags=args.filter((_,i)=>i!==at&&i!==at+1)
@@ -87,6 +87,6 @@ export async function sshDeploy(command,args) {
   const arch=process.env.WV_SSH_ARCH||'amd64'
   if(!/^[a-z][a-z0-9_-]{0,47}$/.test(app)||!['amd64','arm64'].includes(arch)) throw Error('Invalid SSH app or architecture')
   const options=sshOptions(target)
-  const bytes=command==='deploy'?linuxBuild(arch):Buffer.alloc(0)
-  return execute(options,remoteModule({app,arch,command,flags,proof:command==='deploy'?attest(bytes,app):undefined},bytes))
+  const bytes=verified?.bytes??(command==='deploy'?linuxBuild(arch):Buffer.alloc(0))
+  return execute(options,remoteModule({app,arch,command,flags,proof:verified?.proof??(command==='deploy'?attest(bytes,app):undefined)},bytes))
 }

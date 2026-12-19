@@ -12,8 +12,8 @@ import (
 )
 
 type Symbol struct {
-	Name                   string
-	Line, End, Start, Stop int
+	Name                         string
+	Line, End, Start, Stop, Body int
 }
 type Finding struct{ Line, Rule int }
 type Result struct {
@@ -45,7 +45,11 @@ func analyze(file, source string) Result {
 		switch x := n.(type) {
 		case *ast.FuncDecl:
 			a, b := fs.Position(x.Pos()), fs.Position(x.End())
-			r.Symbols = append(r.Symbols, Symbol{x.Name.Name, a.Line, b.Line, a.Offset, b.Offset})
+			body := b.Offset
+			if x.Body != nil {
+				body = fs.Position(x.Body.Pos()).Offset
+			}
+			r.Symbols = append(r.Symbols, Symbol{x.Name.Name, a.Line, b.Line, a.Offset, b.Offset, body})
 		case *ast.CallExpr:
 			s, ok := x.Fun.(*ast.SelectorExpr)
 			if !ok {

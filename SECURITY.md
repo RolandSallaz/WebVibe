@@ -112,3 +112,11 @@ Guard отслеживает отклонения CPU, RSS, TCP и числа д
 ### Копии SQLite
 
 wv backup create создаёт консистентную копию app.sqlite из WV_DATA, проверяет SQLite, шифрует и проверяет расшифрованные данные. wv backup verify ID повторяет проверку, wv backup restore ID NEW_DIR создаёт новый каталог с флагом production. Рабочая база остаётся на месте. Нужна поддержка node:sqlite с backup. Временная копия открыта в приватном каталоге во время проверки, шифрование выполняется в памяти. Планируйте место и RAM по размеру БД. Существующие локальные снимки деплоя для автоматического отката остаются в исходном формате. Для защиты диска и ключей используйте независимое шифрование и внешнее хранилище.
+
+## Autonomous Core 1.5
+
+- Keep WV_STATE private. Checkpoints can contain source and task text. Avoid secrets in commands, prompts or files. Keep the native analyzer hash in trusted configuration. Only use --trusted with reviewed local Go code.
+- Audit backend/access.json on every change. Roles are assigned locally. read and manage span owners. Pages only control navigation. Generated grants are additive. Review password and second factor recovery procedures before enrollment. WebAuthn requires HTTPS, user verification and a valid password. Email login does not verify mailbox ownership. A changed User-Agent is a hint.
+- Use a dedicated cgroup and operator account. Temporary API blocks and lockdown apply to the active release. They cannot contain a compromised host. Quarantine, preserve logs and rotate exposed credentials when warranted.
+- For ship, trust the CLI, builder digest, signing host, deployment account and dependency pin independently. Never provide keys to the image. The signed manifest records build inputs and the verified executable digest. It does not certify the builder. Validate Docker, Chromium sandbox support and rollback in staging first.
+- Test a full restore before switching traffic. backup drill checks database integrity. Source rollback does not reverse data migrations.

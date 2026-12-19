@@ -1,12 +1,44 @@
 // The builder supplies models from the validated backend/schema.json.
 const el = id => document.getElementById(id)
+if(access.email){
+  el('name').maxLength=254
+  el('login-hint').textContent='Логин или адрес электронной почты'
+}
 const select = el('model')
 const labels = {projects:'Проекты',title:'Название',days:'Срок в днях',done:'Готово'}
 for (const key of Object.keys(models)) select.add(new Option(labels[key] || key,key))
 if (models.projects) select.value='projects'
 select.hidden = select.length===1
 const resource = () => select.value
-let editing, cursor, busy=false
+let editing, cursor, busy=false, grants={}, account=''
+async function ceremony({ceremony,options}) {
+  if(!ceremony)return
+  const create=ceremony==='bind'
+  const parse=create?'parseCreationOptionsFromJSON':'parseRequestOptionsFromJSON'
+  if(!globalThis.PublicKeyCredential?.[parse])throw Error('webauthn')
+  const credential=await navigator.credentials[create?'create':'get']({publicKey:PublicKeyCredential[parse](options.publicKey)})
+  await api('auth/'+ceremony,'POST',credential.toJSON())
+}
+function filter(){
+  const term=el('filter').value.trim().toLowerCase()
+  for(const row of el('records').children)row.hidden=!row.textContent.toLowerCase().includes(term)
+}
+el('filter').oninput=filter
+async function sessions(){
+  const data=await api('auth/sessions')
+  account=data.name
+  el('identity').textContent=data.name+' · Сеансов '+data.sessions.length+(data.sessions.some(s=>s.agentChanged)?' · Браузер изменился':'')
+}
+el('sessions').onclick=run(sessions)
+el('revoke').onclick=run(async()=>{await api('auth/revoke-others','POST');await sessions()})
+el('enroll').onclick=run(async()=>{
+  const password=el('confirm-password').value
+  el('confirm-password').value=''
+  if(!password)return
+  await ceremony(await api('auth/enroll','POST',{name:account,password}))
+  await sessions()
+  el('message').textContent='Второй фактор подключён.'
+})
 const controls = new Map()
 async function api(path,method='GET',data) {
   const response = await fetch('/api/'+path,{method,mode:'same-origin',credentials:'same-origin',
@@ -34,6 +66,7 @@ function run(fn) {
 function signedOut() {
   el('desk').hidden=el('logout').hidden=true
   el('welcome').hidden=false
+  el('confirm-password').value=''
   el('records').replaceChildren()
   el('editor').reset()
   el('password').value=''
@@ -47,11 +80,18 @@ function reset() {
 }
 async function openModel(){
   reset()
+  el('filter').value=''
+  el('editor').hidden=grants[resource()]==='read'
   controls.clear()
   el('fields').replaceChildren()
   for (const [key,type] of Object.entries(models[resource()])) {
-    const input=document.createElement('input')
-    input.type={text:'text',integer:'number',boolean:'checkbox'}[type]
+    const rule=access.rules?.[resource()]?.[key]||{}
+    const input=document.createElement(rule.enum?'select':'input')
+    if(rule.enum)for(const v of rule.enum)input.add(new Option(v,v))
+    else input.type={text:'text',integer:'number',boolean:'checkbox'}[type]
+    if(rule.required)input.required=true
+    if(rule.min!=null)input.min=rule.min
+    if(rule.kind==='email')input.type='email'
     input.id='field-'+key
     if (type!=='boolean') input.className='wv-input'
     if (type==='integer') input.defaultValue='0'
@@ -68,6 +108,28 @@ async function signedIn(){
   el('welcome').hidden=true
   el('desk').hidden=el('logout').hidden=false
   el('heading').focus()
+  const info=await api('auth/access')
+  grants=info.grants
+  select.replaceChildren()
+  for(const name of Object.keys(grants))select.add(new Option(labels[name]||name,name))
+  select.hidden=select.length<=1
+  if(grants.projects)select.value='projects'
+  el('profile').hidden=!(access.profile||access.passkeys)
+  el('confirm-password').hidden=el('enroll').hidden=!access.passkeys||location.protocol!=='https:'
+  if(!el('profile').hidden)await sessions()
+  const pages=el('pages')
+  pages.replaceChildren()
+  for(const [path,page] of Object.entries(access.pages||{})){
+    if(page.role&&page.role!=='auth'&&info.role!==page.role)continue
+    if(page.model&&!grants[page.model])continue
+    const link=document.createElement('a')
+    link.href='#'+path
+    link.textContent=page.title
+    pages.append(link)
+  }
+  pages.hidden=!pages.childElementCount
+  if(!select.length){el('editor').hidden=true;el('records').textContent='Нет доступных разделов.';return}
+  if(access.pages?.[location.hash.slice(1)]?.model&&grants[access.pages[location.hash.slice(1)].model])select.value=access.pages[location.hash.slice(1)].model
   await openModel()
 }
 function button(text,fn){
@@ -80,6 +142,7 @@ function button(text,fn){
 async function list(append=false) {
   const records=el('records')
   if (!append) {records.replaceChildren();el('more').hidden=true}
+  records.setAttribute('aria-busy','true')
   const rows=await api(resource()+(append?'?before='+cursor:''))
   for (const row of rows) {
     const item=document.createElement('li')
@@ -104,21 +167,28 @@ async function list(append=false) {
       await list()
     })
     remove.onblur=()=>{remove.textContent='Удалить'}
-    item.append(description,edit,remove)
+    item.append(description)
+    if(grants[resource()]!=='read')item.append(edit,remove)
     records.append(item)
     cursor=row.id
   }
+  records.removeAttribute('aria-busy')
+  filter()
   el('more').hidden=rows.length<100
   if (!records.childElementCount) records.textContent='Здесь пока нет записей.'
 }
 el('auth').onsubmit=run(async e=>{
   const credentials={name:el('name').value,password:el('password').value}
   el('password').value=''
-  await api('auth/'+(e.submitter===el('register')?'register':'login'),'POST',credentials)
+  await ceremony(await api('auth/'+(e.submitter===el('register')?'register':'login'),'POST',credentials))
   await signedIn()
 })
 el('logout').onclick=run(async()=>{await api('auth/logout','POST');signedOut()})
 select.onchange=run(openModel)
+window.addEventListener('hashchange',run(async()=>{
+  const page=access.pages?.[location.hash.slice(1)]
+  if(!el('desk').hidden&&page?.model&&grants[page.model]){select.value=page.model;await openModel()}
+}))
 el('more').onclick=run(()=>list(true))
 el('cancel').onclick=reset
 el('editor').onsubmit=run(async()=>{

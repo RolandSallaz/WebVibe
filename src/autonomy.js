@@ -21,11 +21,11 @@ function cleanEnv(){
 export function containerArgs(dir,image){
   if(!/^(?:[a-z0-9./:_-]+@)?sha256:[\da-f]{64}$/.test(image||'')||image.startsWith('-')||dir.includes(','))throw Error('Set trusted WV_SANDBOX_IMAGE pinned by sha256')
   return ['run','--rm','--pull=never','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges',
-    '--user=10001:10001','--memory=1536m','--cpus=2','--pids-limit=256','--tmpfs=/tmp:rw,size=1g,mode=1777',
+    '--user=10001:10001','--memory=1536m','--cpus=2','--pids-limit=256','--tmpfs=/tmp:rw,exec,nosuid,nodev,size=1g,mode=1777',
     '--mount','type=bind,source='+dir+',target=/input,readonly','--env=WV_OFFLINE=1','--env=GOPROXY=off',
     '--entrypoint=/usr/bin/timeout',image,'--kill-after=5','160','/bin/sh','-ec','mkdir /tmp/site; cp -R /input/. /tmp/site; cd /tmp/site; exec node /opt/webvibe/src/cli.js fullstack --verify --json']
 }
-function verify(files,routes=[],detailed=false){
+export function verify(files,routes=[],detailed=false){
   const full=Object.hasOwn(files,'backend/go.mod')
   if(full&&!process.env.WV_SANDBOX_IMAGE)return {ok:false,error:'WV_SANDBOX_IMAGE required for isolated Go verification'}
   const temp=mkdtempSync(join(tmpdir(),'wv-stage-'))
@@ -61,7 +61,7 @@ function affected(diff){
   }
   return [...paths]
 }
-function generated(task,files){
+export function generated(task,files){
   const m=/^(?:add|добавь)\s+([a-z]+)(?:\s+([A-Z]\w*))?$/i.exec(task.trim())
   const kind=m&&Object.keys(templates).find(k=>k.toLowerCase()===m[1].toLowerCase())
   if(!kind)return null

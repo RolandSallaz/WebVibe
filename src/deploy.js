@@ -25,7 +25,7 @@ export function keygen(){
   writeFileSync(keyPath(),privateKey.export({type:'pkcs8',format:'pem'}),{flag:'wx',mode:0o600})
   return {ok:true,WV_VERIFY_KEY:publicKey.export({type:'spki',format:'der'}).toString('base64')}
 }
-export function attest(bytes,app='default'){
+export function attest(bytes,app='default',origin){
   const key=keyPath(),info=lstatSync(key)
   if(!info.isFile()||(process.platform!=='win32'&&(info.mode&0o077)))throw Error('Use private signing key (0600)')
   const privateKey=createPrivateKey(readFileSync(key))
@@ -34,7 +34,7 @@ export function attest(bytes,app='default'){
   const inputs=['backend/security.json','backend/go.mod','backend/go.sum']
   const sequence=Number(process.env.WV_RELEASE_SEQ??Date.now())
   if(!Number.isSafeInteger(sequence)||sequence<1)throw Error('Invalid release sequence')
-  const manifest=JSON.stringify({format:'WebVibe/2',app,digest,sequence,inputs:inputs.map(hashFile)})
+  const manifest=JSON.stringify({format:'WebVibe/2',app,digest,sequence,origin,inputs:inputs.map(hashFile)})
   return {manifest,signature:sign(null,Buffer.from(manifest),privateKey).toString('base64')}
 }
 export function authenticate(digest,proof,app='default'){
@@ -196,7 +196,8 @@ async function stop(folder,pid) {
 }
 
 export async function deploy(command,args,artifact,proof) {
-  if(!['status','stop','deploy','security','logs','monitor','quarantine','recover','integrity'].includes(command))throw Error('Unknown operation')
+  const action=/^(lockdown|unlock|block-[a-z][a-z0-9_-]{0,39}|unblock-[a-z][a-z0-9_-]{0,39})$/.test(command)
+  if(!action&&!['status','stop','deploy','security','logs','monitor','quarantine','recover','integrity'].includes(command))throw Error('Unknown operation')
   const app=process.env.WV_SSH_APP||'default'
   let sequence
   function candidate(){
@@ -234,6 +235,14 @@ export async function deploy(command,args,artifact,proof) {
     if(active && origin!==active.origin) throw Error('WV_ORIGIN differs from active release')
     const previous=active&&join(releases,active.id)
     const filename=process.platform==='win32'?'webvibe.exe':'webvibe'
+    if(action){
+      if(!active)throw Error('No active release')
+      const path=join(previous,command.includes('block-')?'deny-'+command.slice(command.indexOf('-')+1):'lockdown')
+      if(command.startsWith('un'))rmSync(path,{force:true})
+      else writeFileSync(path,'',{mode:0o600})
+      return {ok:true,action:command,id:active.id}
+    }
+    if(command==='deploy'&&previous&&existsSync(join(previous,'lockdown')))throw Error('Lockdown active')
     const isolated=previous&&existsSync(join(previous,'quarantine'))
     if(['monitor','logs','integrity','quarantine','recover'].includes(command)&&!active)throw Error('No active release')
     if(command==='monitor')return {...heartbeat(previous),isolated}

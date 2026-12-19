@@ -70,12 +70,13 @@ export function loadPoint(id){
 export function editable(f){
   return /^(?:example\/(?:[A-Z]\w*\.wv|theme\.css|client\.js)|backend\/feature_[a-z0-9_]+\.go)$/.test(f)
 }
-export function commit(id,before,after){
+function generated(f){return /^backend\/(?:schema|access|migrations\/\d{4})\.json$/.test(f)||f==='example/theme.json'}
+export function commit(id,before,after,allowGenerated=false){
   const files=changes(before,after)
   if(changes(before,inventory()).length)throw Error('Concurrent changes, retry')
   const expected=Object.fromEntries(files.map(f=>[f,hash(after[f])]))
   for(const f of files){
-    if(!editable(f)||!lstatSync(dirname(f)).isDirectory()||
+    if(!(editable(f)||allowGenerated&&generated(f))||!lstatSync(dirname(f)).isDirectory()||
       (!Object.hasOwn(before,f)&&lstatSync(f,{throwIfNoEntry:false})))throw Error('Write outside allowed files')
   }
   save(join(state(),id+'.json'),{files:before,expected})
@@ -92,7 +93,7 @@ export function restore(id){
   if(!point.expected)throw Error('No agent edits associated with this checkpoint')
   const now=inventory(),selected=Object.keys(point.expected)
   for(const f of selected){
-    if(!editable(f)||!Object.hasOwn(now,f)||
+    if(!(editable(f)||generated(f))||!Object.hasOwn(now,f)||
        hash(now[f])!==point.expected[f])throw Error('Conflict. Refusing to overwrite edits')
   }
   record('restore',[point.id,...selected])

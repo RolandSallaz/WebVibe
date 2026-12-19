@@ -16,15 +16,16 @@ import (
 )
 
 type guardSample struct {
-	At         int64    `json:"at"`
-	PID        int      `json:"pid"`
-	Guard      int      `json:"guard"`
-	CPU        int64    `json:"cpuPct"`
-	RSS        int64    `json:"rssKiB"`
-	Children   int      `json:"children"`
-	TCP        int      `json:"tcp"`
-	Signals    []string `json:"signals"`
-	Quarantine bool     `json:"quarantine"`
+	Group      *groupUsage `json:"group,omitempty"`
+	At         int64       `json:"at"`
+	PID        int         `json:"pid"`
+	Guard      int         `json:"guard"`
+	CPU        int64       `json:"cpuPct"`
+	RSS        int64       `json:"rssKiB"`
+	Children   int         `json:"children"`
+	TCP        int         `json:"tcp"`
+	Signals    []string    `json:"signals"`
+	Quarantine bool        `json:"quarantine"`
 }
 
 func (s *guardSample) decide(binary, config, child, network bool) {
@@ -165,6 +166,7 @@ func guard() error {
 	if len(policy.Allow) > 0 {
 		allowed++
 	}
+	ref, vault, keyFile := os.Getenv("WV_ALERT"), os.Getenv("WV_VAULT"), os.Getenv("WV_VAULT_KEY")
 	hook, err := webhook()
 	if err != nil {
 		return err
@@ -201,6 +203,17 @@ func guard() error {
 		a, b := check()
 		s.decide(a, b, s.Children > allowed, outbound)
 		history.observe(&s, outbound)
+		if runtime.GOOS == "linux" {
+			s.group(exe)
+		}
+		if ref != "" {
+			var e error
+			hook, e = loadHook(ref, vault, keyFile)
+			if e != nil {
+				hook = ""
+				s.Signals = append(s.Signals, "alert-unavailable")
+			}
+		}
 		if !visible {
 			s.Signals = append(s.Signals, "limited")
 		}
@@ -228,5 +241,53 @@ func guard() error {
 			return err
 		case <-tick.C:
 		}
+	}
+}
+
+type groupUsage struct {
+	Memory    int64 `json:"bytes"`
+	CPU       int64 `json:"cpuUsec"`
+	Processes int   `json:"processes"`
+	Other     int   `json:"other"`
+}
+
+func (s *guardSample) group(exe string) {
+	for _, line := range strings.Split(readProc("/proc/self/cgroup"), "\n") {
+		if !strings.HasPrefix(line, "0::/") {
+			continue
+		}
+		root := filepath.Join("/sys/fs/cgroup", filepath.Clean(line[3:]))
+		g := new(groupUsage)
+		if _, e := fmt.Sscan(readProc(filepath.Join(root, "memory.current")), &g.Memory); e != nil {
+			continue
+		}
+		for _, l := range strings.Split(readProc(filepath.Join(root, "cpu.stat")), "\n") {
+			if strings.HasPrefix(l, "usage_usec ") {
+				fmt.Sscan(l[11:], &g.CPU)
+			}
+		}
+		pids := strings.Fields(readProc(filepath.Join(root, "cgroup.procs")))
+		g.Processes = len(pids)
+		for _, pid := range pids {
+			path, e := os.Readlink("/proc/" + pid + "/exe")
+			if e == nil && path != exe {
+				g.Other++
+			}
+		}
+		s.Group = g
+		if g.Other > 0 {
+			s.Signals = append(s.Signals, "shared-cgroup")
+		}
+		if g.Memory >= 460<<20 {
+			s.Signals = append(s.Signals, "group-memory")
+		}
+		if requireLimits() != nil {
+			s.Signals = append(s.Signals, "limits-changed")
+		}
+		status := readProc(fmt.Sprintf("/proc/%d/status", s.PID))
+		if s.RSS >= 0 && s.CPU >= 0 && (!strings.Contains(status, "Seccomp:\t2") || !strings.Contains(status, "NoNewPrivs:\t1")) {
+			s.Signals = append(s.Signals, "sandbox-unconfirmed")
+		}
+		return
 	}
 }

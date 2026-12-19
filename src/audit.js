@@ -118,6 +118,23 @@ export async function audit(files,routes,{screenshots=false,route,subset,tests=[
         entry.file = join(report.directory,'route-'+paths.indexOf(path)+'-'+width+'-'+scheme+'.png')
         await page.screenshot({path:entry.file,fullPage:true,animations:'disabled'})
       }
+      if(process.env.WV_DESIGN==='1'){
+        const notes=await page.evaluate(()=>{
+          const visible=s=>Array.from(document.querySelectorAll(s)).filter(e=>e.getClientRects().length)
+          const hints=[]
+          const titles=visible('h1')
+          if(titles.length!==1||parseFloat(getComputedStyle(titles[0]).fontSize)<=parseFloat(getComputedStyle(document.body).fontSize))hints.push('heading')
+          const items=visible('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href],textarea:not(:disabled)')
+          if(items.filter(e=>e.getBoundingClientRect().top<innerHeight).length>12)hints.push('crowding')
+          if(items.some(e=>parseFloat(getComputedStyle(e.parentElement).gap)<4))hints.push('spacing')
+          return {hints,focus:items.some(e=>e.tabIndex>=0)}
+        })
+        if(notes.focus){
+          await page.keyboard.press('Tab')
+          if(!await page.evaluate(()=>document.activeElement!==document.body&&document.activeElement.matches(':focus-visible')))notes.hints.push('keyboard')
+        }
+        entry.hints=notes.hints
+      }
       report.pages.push(entry)
       await page.close()
     }

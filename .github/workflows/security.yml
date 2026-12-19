@@ -1,0 +1,28 @@
+name: Security and regression tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm audit
+      - run: go mod download && go mod verify && go test -count=1 ./... && go vet ./...
+        working-directory: fullstack/backend
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+        working-directory: fullstack/backend
+      - run: node node_modules/playwright-core/cli.js install chromium --no-shell
+      - run: node src/cli.js security --json && npm test && npm run verify
+      - run: npm run fullstack -- --verify && npm run test:keys && npm run test:https

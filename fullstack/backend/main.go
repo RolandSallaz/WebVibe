@@ -40,6 +40,12 @@ func (a *App) handler(host string) http.Handler {
 			w.WriteHeader(403)
 			return
 		}
+		if a.secure {
+			if code := incident(os.Getenv("WV_CONTROL"), r); code != 0 {
+				w.WriteHeader(code)
+				return
+			}
+		}
 		path := r.URL.Path
 		if path == "/healthz" && r.Method == "GET" {
 			if a.db.PingContext(r.Context()) != nil {

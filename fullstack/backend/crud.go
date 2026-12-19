@@ -66,12 +66,21 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
 	if len(parts) == 2 && parts[0] == "auth" {
+		if parts[1] == "access" {
+			a.roleAction(w, r)
+			return
+		}
 		a.auth(w, r, parts[1])
 		return
 	}
 	uid, _, err := a.user(r)
 	if err != nil {
 		fail(w, 401)
+		return
+	}
+	perm := permission(a.role(uid), parts[0])
+	if perm == "" || perm == "read" && r.Method != "GET" {
+		fail(w, 403)
 		return
 	}
 	fields, ok := a.models[parts[0]]
@@ -94,6 +103,10 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 	single := len(parts) == 2
 	args := []any{uid}
 	where := " WHERE owner_id=?"
+	if (perm == "manage" || perm == "read") && r.Method != "POST" {
+		where = " WHERE 1=1"
+		args = nil
+	}
 	if single {
 		id, e := strconv.ParseInt(parts[1], 10, 64)
 		if e != nil || id < 1 {
@@ -191,6 +204,10 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 				}
 			default:
 				fail(w, 500)
+				return
+			}
+			if !a.allowedValue(uid, parts[0], k, v) {
+				fail(w, 422)
 				return
 			}
 			vals = append(vals, v)

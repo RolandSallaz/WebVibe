@@ -11,7 +11,8 @@ import { styles } from './design.js'
 import { scenarios } from './scenarios.js'
 import pkg from '../package.json' with {type:'json'}
 
-import {brief,delta,smart,symbol,explain} from './intelligence.js'
+import {brief,profile,delta,smart,symbol,explain} from './intelligence.js'
+import {hash} from './agent-state.js'
 import {tokens} from './analysis.js'
 
 const compact=process.argv.includes('--brief')
@@ -22,13 +23,24 @@ function print(result){
 }
 async function main(command, name) {
   const rest=process.argv.slice(3)
+  if(command==='native'&&name==='build')return print((await import('./ast.js')).buildAnalyzer())
+  if(command==='ship')return print(await (await import('./ship.js')).ship(rest))
+  if(command==='security'&&['lockdown','unlock','block','unblock'].includes(name)){
+    const args=rest.slice(1)
+    const op=name.endsWith('block')?name+'-'+args.shift():name
+    if(op.endsWith('-undefined'))throw Error('Expected API model')
+    return print(args.includes('--ssh')?await (await import('./ssh.js')).sshDeploy(op,args):await (await import('./deploy.js')).deploy(op,args))
+  }
+  if(['patch','autopilot','tasks','progress','resume','generate','rollback','diagnose','heal','refactor','design'].includes(command))
+    return print(await (await import('./core.js')).core(command,rest))
   if(['plan','auto','doctor','fix','test','checkpoint','restore','diff','review','ready','trail','memory','sandbox'].includes(command))
     return print(await (await import('./autonomy.js')).run(command,rest))
   if(['vault','backup'].includes(command))return print(await (await import('./storage.js')).manage(command,rest))
   if(command==='security'&&name==='firewall')return print((await import('./firewall.js')).firewall(rest.slice(1)))
-  if(command==='symbol')return print(symbol(name))
+  if(command==='symbol')return print(symbol(name,rest.includes('--contract')))
   if(command==='explain')return print(explain(name))
-  if(command==='context'&&name==='--delta')return print(delta())
+  if(command==='context'&&name==='--delta')return print(delta(rest.includes('--semantic')))
+  if(command==='tokens'&&name==='--profile')return print(profile())
   if(command==='context'&&name==='--task'&&[2,4].includes(rest.length)&&(rest.length===2||rest[2]==='--budget'))
     return print(smart(rest[1],rest[3]===undefined?undefined:Number(rest[3])))
   if(command==='tokens'&&name==='--budget'){
@@ -76,9 +88,14 @@ async function main(command, name) {
   }
   if (command === 'dev') command = 'preview'
   const usage = [
+    'wv ship [--check] [--ssh user@host] | security lockdown|unlock|block MODEL|unblock MODEL | vault rotate NAME',
+    'wv autopilot TASK [--budget N] | tasks | progress [--file FILE] | resume [--patch|--budget N] | rollback ID',
+    'wv patch [--base FILE | Component text class label | Model add field:type] | refactor Component oldClass newClass',
+    'wv generate resource Model field:type... | generate app | generate profile | generate auth --passkeys | generate admin Model...',
+    'wv design audit|diff [--trusted] | design fix key value | diagnose | heal | users role login role',
     'wv plan TASK | auto TASK [--apply|--session] | doctor | fix | review | ready | test --changed | sandbox',
-    'wv checkpoint | diff [id] | restore [id] | trail | memory | context --delta | symbol [file.function]',
-    'wv tokens --budget N < input | explain CODE | security firewall [--online] | vault init|put|list | backup create|verify|restore',
+    'wv checkpoint | diff [id] | restore [id] | trail | memory | context --delta [--semantic] | symbol [file.function] [--contract]',
+    'wv native build | tokens --profile | tokens --budget N < input | explain CODE | security firewall [--online] | vault init|put|rotate|list | backup create|verify|restore|drill',
     'wv verify [--json|--brief] (check, browser audit, scenarios, production build)',
     'wv add --list | add <template> [Name] | audit [--route /path] [--screenshots] [--json]',
     'wv create <name> [--blank | --go] [--no-install] | dev | preview | check [--compact] | build',
@@ -138,11 +155,18 @@ async function main(command, name) {
     const run = origin => audit(files,index.routes,{origin,verify,subset,tests:verify?scenarios().filter(s=>!subset||subset.includes(s.route)):[],
       screenshots:verify || process.argv.includes('--screenshots'),
       route:at<0 ? undefined : process.argv[at+1]})
+    const digest=stack?hash(readFileSync(binary)):null
     const report = stack ? await (await import('./fullstack.js')).verifyGo(run) : await run()
     report.ok = !report.issues.length
     if(subset)report.partial=true
     if (verify && report.ok && !subset) {
-      if (stack) report.binary = binary
+      if (stack) {
+        const bytes=readFileSync(binary)
+        if(hash(bytes)!==digest)throw Error('Artifact changed during verification')
+        report.binary=binary
+        report.verifiedSHA256=digest
+        if(process.argv.includes('--artifact'))report.artifact=bytes.toString('base64')
+      }
       else {
         await main('build')
         report.build = 'dist/'
@@ -187,7 +211,7 @@ async function main(command, name) {
 
 try { await main(process.argv[2], process.argv[3]) }
 catch (e) {
-  if (compact||['plan','auto','doctor','fix','test','checkpoint','restore','diff','review','ready','trail','memory','sandbox','vault','backup','db','users','api','crud','schema','security','deploy','status','stop'].includes(process.argv[2]) || (['verify','audit','fullstack'].includes(process.argv[2]) && process.argv.includes('--json')))
+  if (compact||['ship','patch','autopilot','tasks','progress','resume','generate','rollback','diagnose','heal','refactor','design','plan','auto','doctor','fix','test','checkpoint','restore','diff','review','ready','trail','memory','sandbox','vault','backup','db','users','api','crud','schema','security','deploy','status','stop'].includes(process.argv[2]) || (['verify','audit','fullstack'].includes(process.argv[2]) && process.argv.includes('--json')))
     console.log(JSON.stringify({ok:false,error:diagnostic(e)}))
   else console.error(diagnostic(e))
   process.exitCode = 1

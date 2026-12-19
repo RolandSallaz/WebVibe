@@ -28,14 +28,14 @@ function symbols(files){
   for(const [file,text] of Object.entries(files)){
     const info=file.endsWith('.js')?analyzeJS(text):go[file]
     for(const s of info?.Symbols||[]){
-      list.push({name:basename(file).split('.')[0]+'.'+s.Name,file,line:s.Line,end:s.End,start:s.Start,stop:s.Stop})
+      list.push({name:basename(file).split('.')[0]+'.'+s.Name,file,line:s.Line,end:s.End,start:s.Start,stop:s.Stop,body:s.Body})
     }
   }
   return list
 }
 function index(files){
   const dir=state(),stamps=fingerprints(files)
-  const key=join(dir,'symbols.json')
+  const key=join(dir,'symbols-v2.json')
   if(existsSync(key)){
     const old=json(key)
     if(!changes(old.stamps,stamps).length)return old.list
@@ -44,16 +44,33 @@ function index(files){
   save(key,{stamps,list})
   return list
 }
-export function symbol(name){
+function slice(files,{file,start,stop,body},contract=false){
+  const end=contract?body:stop
+  return file.endsWith('.go')?Buffer.from(files[file]).subarray(start,end).toString():files[file].slice(start,end)
+}
+export function profile(){
+  const files=Object.entries(inventory()).map(([name,text])=>[name,tokens(text)]).sort((a,b)=>b[1]-a[1])
+  return {total:files.reduce((n,[,v])=>n+v,0),top:files.slice(0,8)}
+}
+export function symbol(name,contract=false){
   const files=inventory(),list=index(files)
   if(!name)return list.map(s=>s.name)
   const hits=list.filter(s=>s.name===name)
   if(hits.length!==1)throw Error('Unknown or ambiguous symbol. Run wv symbol')
-  const {file,line,start,stop}=hits[0]
-  return {file,line,source:file.endsWith('.go')?Buffer.from(files[file]).subarray(start,stop).toString():files[file].slice(start,stop)}
+  const {file,line}=hits[0]
+  if(contract)return {file,line,contract:slice(files,hits[0],true).trim()}
+  return {file,line,source:slice(files,hits[0])}
 }
-export function delta(){
-  const now=fingerprints(inventory()),file=join(state(),'memory.json')
+export function delta(semantic=false){
+  const files=inventory()
+  if(semantic){
+    for(const s of index(files)){
+      const key=s.file+'#'+s.name
+      files[key]=(files[key]||'')+slice(files,s)
+    }
+    for(const [name,model] of Object.entries(JSON.parse(files['backend/schema.json']||'{}')))files['model:'+name]=JSON.stringify(model)
+  }
+  const now=fingerprints(files),file=join(state(),semantic?'semantic.json':'memory.json')
   const old=existsSync(file)?json(file):{}
   const changed=changes(old,now)
   save(file,now)
@@ -91,6 +108,7 @@ export function explain(code){
   return {code:'WV-'+key,fix:errors[key]}
 }
 export function brief(r){
+  if(Array.isArray(r.pages)&&r.ok&&!r.partial)return {ok:true,views:r.pages.length,tests:r.scenarios.length}
   if(Array.isArray(r.pages))return {ok:r.ok,...(r.partial?{partial:true}:{}),views:r.pages.length,scenarios:r.scenarios.length,issues:r.issues.length,...(!r.ok?{first:r.issues[0],dir:r.directory}:{})}
   if(r.ok&&Array.isArray(r.issues)&&!r.issues.length&&!r.sbom)return {ok:true}
   if(r.issues?.length)return {ok:false,total:r.total??r.issues.length,first:r.issues[0]}

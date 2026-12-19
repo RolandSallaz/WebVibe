@@ -50,6 +50,12 @@ try{
   const first=cli(['deploy'],undefined,{WV_RELEASE_SEQ:'100'})
   assert.ok(first.running)
   try{
+    cli(['security','lockdown'])
+    assert.equal((await post('login')).statusCode,503)
+    cli(['security','unlock'])
+    cli(['security','block','auth'])
+    assert.equal((await post('login')).statusCode,403)
+    cli(['security','unblock','auth'])
     const replay=cli(['deploy'],undefined,{WV_RELEASE_SEQ:'100'},false)
     assert.match(replay.error,/replay/)
     assert.equal((await post('register')).statusCode,403)

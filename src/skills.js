@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync } from 'node:fs'
 
 const catalog = {
+  core:/autopilot|passkey|ship\b|generate|автопилот|роль|роли|app\.wv|патч|patch/i,
   autonomy:/автоном|autonomy|wv auto/i,
   planning:/планирован|planning/i,
   'self-repair':/самоисправ|self.repair/i,

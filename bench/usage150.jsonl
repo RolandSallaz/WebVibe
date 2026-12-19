@@ -1,0 +1,8 @@
+{"v":"14","i":0,"ok":true,"seconds":13.655,"calls":2,"usage":{"input_tokens":36313,"cached_input_tokens":33798,"cache_write_input_tokens":0,"output_tokens":116,"reasoning_output_tokens":0}}
+{"v":"14","i":1,"ok":true,"seconds":18.813,"calls":3,"usage":{"input_tokens":50357,"cached_input_tokens":47262,"cache_write_input_tokens":0,"output_tokens":252,"reasoning_output_tokens":0}}
+{"v":"14","i":2,"ok":true,"seconds":28.317,"calls":6,"usage":{"input_tokens":92362,"cached_input_tokens":87890,"cache_write_input_tokens":0,"output_tokens":445,"reasoning_output_tokens":0}}
+{"v":"14","i":3,"ok":true,"seconds":13.556,"calls":2,"usage":{"input_tokens":37701,"cached_input_tokens":34684,"cache_write_input_tokens":0,"output_tokens":164,"reasoning_output_tokens":0}}
+{"v":"15","i":0,"ok":true,"seconds":13.188,"calls":1,"usage":{"input_tokens":23972,"cached_input_tokens":21573,"cache_write_input_tokens":0,"output_tokens":94,"reasoning_output_tokens":0}}
+{"v":"15","i":1,"ok":true,"seconds":23.834,"calls":4,"usage":{"input_tokens":76239,"cached_input_tokens":72908,"cache_write_input_tokens":0,"output_tokens":330,"reasoning_output_tokens":0}}
+{"v":"15","i":2,"ok":true,"seconds":25.841,"calls":5,"usage":{"input_tokens":77604,"cached_input_tokens":73420,"cache_write_input_tokens":0,"output_tokens":450,"reasoning_output_tokens":0}}
+{"v":"15","i":3,"ok":true,"seconds":17.568,"calls":2,"usage":{"input_tokens":48137,"cached_input_tokens":45676,"cache_write_input_tokens":0,"output_tokens":171,"reasoning_output_tokens":0}}

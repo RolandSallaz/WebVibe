@@ -22,12 +22,20 @@ main.wv-container
     div.wv-row
       h1.wv-title id="heading" tabindex="-1" | Мои проекты
       select.wv-input id="model" aria-label="Раздел"
+    div.wv-row id="profile" hidden="true"
+      span id="identity"
+      button.wv-button id="sessions" type="button" | Сеансы
+      button.wv-button id="revoke" type="button" | Завершить другие
+      input.wv-input id="confirm-password" type="password" autocomplete="current-password" aria-label="Подтвердите пароль для подключения ключа" placeholder="Подтвердите пароль" hidden="true"
+      button.wv-button id="enroll" type="button" hidden="true" | Подключить ключ входа
+    nav.wv-row id="pages" aria-label="Разделы" hidden="true"
     div.wv-grid
       form.wv-panel id="editor"
         div id="fields"
         button.wv-button.wv-primary id="save" type="submit" | Добавить
         button.wv-button id="cancel" type="button" hidden="true" | Отмена
       div
+        input.wv-input type="search" id="filter" placeholder="Поиск по загруженным записям" aria-label="Найти запись"
         ul id="records"
         button.wv-button id="more" type="button" hidden="true" | Показать ещё
   p.wv-error id="message" role="alert"

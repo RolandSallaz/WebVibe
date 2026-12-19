@@ -64,11 +64,13 @@ func (t *trend) observe(s *guardSample, outbound bool) {
 var badAlert = errors.New("invalid private webhook configuration")
 
 func webhook() (string, error) {
-	ref := os.Getenv("WV_ALERT")
+	return loadHook(os.Getenv("WV_ALERT"), os.Getenv("WV_VAULT"), os.Getenv("WV_VAULT_KEY"))
+}
+func loadHook(ref, root, keyFile string) (string, error) {
 	if ref == "" {
 		return "", nil
 	}
-	root, keyFile := os.Getenv("WV_VAULT"), os.Getenv("WV_VAULT_KEY")
+
 	if !regexp.MustCompile("^vault:[a-z][a-z0-9_-]{0,47}$").MatchString(ref) || !filepath.IsAbs(root) || !filepath.IsAbs(keyFile) {
 		return "", badAlert
 	}

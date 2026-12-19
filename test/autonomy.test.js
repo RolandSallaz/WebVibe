@@ -15,12 +15,12 @@ import {seal,unseal} from '../src/storage.js'
 import {checkSequence} from '../src/deploy.js'
 
 const cli=fileURLToPath(new URL('../src/cli.js',import.meta.url))
-function fixture(t){
+function fixture(t,kind='--blank'){
   const root=mkdtempSync(join(tmpdir(),'wv-auto-'))
   t.after(()=>rmSync(root,{recursive:true,force:true,maxRetries:3}))
   const cwd=join(root,'site')
   const env={...process.env,WV_STATE:join(root,'state'),WV_VAULT:join(root,'vault'),WV_VAULT_KEY:join(root,'keys','vault.key'),WV_DATA:join(root,'data')}
-  const start=spawnSync(process.execPath,[cli,'create','site','--blank','--no-install'],{cwd:root,env})
+  const start=spawnSync(process.execPath,[cli,'create','site',kind,'--no-install'],{cwd:root,env})
   assert.equal(start.status,0)
   function run(args,input,ok=true){
     const r=spawnSync(process.execPath,[cli,...args],{cwd,env,encoding:'utf8',input,windowsHide:true,timeout:60000})
@@ -64,12 +64,15 @@ test('vault never echoes secrets and backups restore into new directories only',
   assert.deepEqual(run(['vault','list']).refs,['vault:hook'])
   assert.ok(!readFileSync(join(env.WV_VAULT,'hook.secret')).includes(msg))
   run(['vault','put','hook'],msg,false)
+  run(['vault','rotate','missing'],msg,false)
+  assert.equal(run(['vault','rotate','hook'],'new').ref,'vault:hook')
   mkdirSync(env.WV_DATA)
   const db=new DatabaseSync(join(env.WV_DATA,'app.sqlite'))
   db.exec("CREATE TABLE t(value TEXT);INSERT INTO t VALUES('x')")
   const {id}=run(['backup','create'])
   db.close()
   assert.ok(run(['backup','verify',id]).verified)
+  assert.deepEqual(run(['backup','drill']),{ok:true,checked:1,failed:[]})
   run(['backup','restore',id,cwd],undefined,false)
   const dest=join(env.WV_DATA,'new')
   run(['backup','restore',id,dest])
@@ -79,6 +82,7 @@ test('vault never echoes secrets and backups restore into new directories only',
   const f=join(env.WV_VAULT,id+'.wvdb'),b=readFileSync(f)
   b[14]^=1;writeFileSync(f,b)
   run(['backup','verify',id],undefined,false)
+  assert.deepEqual(run(['backup','drill'],undefined,false).failed,[id])
 })
 test('token ceilings and unchanged delta',t=>{
   assert.ok(tokens(readFileSync('AGENTS.md','utf8'))<=300)
@@ -154,4 +158,77 @@ test('a modified agent journal is rejected',t=>{
   const log=join(env.WV_STATE,readdirSync(env.WV_STATE)[0],'trail.jsonl')
   writeFileSync(log,readFileSync(log,'utf8').replace('checkpoint','different'))
   assert.match(run(['trail'],undefined,false).error,/Broken audit/)
+})
+
+import {checkedArtifact} from '../src/ship.js'
+import {hash} from '../src/agent-state.js'
+import {replaceOnce,summarize} from '../src/core.js'
+test('ship rejects different bytes and partial verification',()=>{
+ const report={ok:true,pages:[{}],issues:[],artifact:Buffer.from('abc').toString('base64'),verifiedSHA256:hash('abc')}
+ assert.equal(checkedArtifact(JSON.stringify(report)).toString(),'abc')
+ for(const override of [{partial:true},{artifact:'AAAA'},{issues:[{}]},{ok:false}]){
+   assert.throws(()=>checkedArtifact(JSON.stringify({...report,...override})))
+ }
+})
+test('patch requires unique text, allowed path and current base',()=>{
+ const file='example/App.wv', files={[file]:'aab'}, patch={file,base:hash('aab').slice(0,12),from:'b',to:'$&'}
+ assert.equal(replaceOnce(files,patch)[file],'aa$&')
+ for(const override of [{file:'../App.wv'},{base:'a'.repeat(12)},{from:'a'}])assert.throws(()=>replaceOnce(files,{...patch,...override}))
+ assert.equal(summarize([{code:1},{code:1}])[0].count,2)
+})
+test('semantic edit, rollback and design tokens',t=>{
+ const {run,cwd}=fixture(t)
+ const f=join(cwd,'example/App.wv')
+ writeFileSync(f,'main\n  button.reset | Reset\n')
+ const {id}=run(['patch','App','text','reset','Clear'])
+ assert.match(readFileSync(f,'utf8'),/Clear/)
+ run(['rollback',id])
+ assert.match(readFileSync(f,'utf8'),/Reset/)
+ run(['design','fix','accent','#164e63'])
+ assert.equal(JSON.parse(readFileSync(join(cwd,'example/theme.json'))).accent,'#164e63')
+ run(['context','--delta','--semantic'])
+ assert.deepEqual(run(['context','--delta','--semantic']),{})
+ assert.ok(run(['tokens','--profile']).total>0)
+})
+test('autopilot checkpoints, waits for a patch and rejects concurrent changes',t=>{
+ const {run,cwd}=fixture(t)
+ assert.equal(run(['autopilot','Change heading','--budget','1']).phase,'budget')
+ assert.equal(run(['resume','--budget','3000']).phase,'waiting')
+ assert.equal(run(['tasks']).tasks.length,1)
+ const p=run(['progress','--file','example/App.wv'])
+ assert.equal(p.base,hash(p.source).slice(0,12))
+ writeFileSync(join(cwd,p.file),p.source+'\n')
+ run(['resume','--patch'],JSON.stringify({...p,from:'Новый сайт',to:'Title'}),false)
+})
+test('app DSL produces additive migrations and permissions, rejects unknown grants',t=>{
+ const {run,cwd}=fixture(t,'--go')
+ const f=join(cwd,'app.wv')
+ writeFileSync(f,'model Product\n  price money\n  status enum(new,done)\nrole editor\n  manage Product\npage / Edit editor Product\nauth email passkey\n')
+ assert.equal(run(['generate','app']).version,2)
+ const read=()=>JSON.parse(readFileSync(join(cwd,'backend/access.json')))
+ assert.equal(read().roles.editor.product,'manage')
+ assert.equal(read().rules.product.price.min,0)
+ assert.equal(read().passkeys,true)
+ assert.deepEqual(run(['generate','app']).changed,[])
+ assert.equal(run(['patch','Product','add','stock:int']).version,3)
+ assert.match(run(['symbol','client.api','--contract']).contract,/function api/)
+ writeFileSync(f,'role viewer\n  read Missing\n')
+ run(['generate','app'],undefined,false)
+})
+
+
+test('autopilot verifies a queue before writing and resumes idempotently',t=>{
+  const {run,cwd}=fixture(t)
+  const path=join(cwd,'example/Accordion.wv')
+  const q=run(['autopilot','Добавь Accordion;Update title'])
+  assert.equal(q.phase,'waiting')
+  assert.equal(q.step,1)
+  assert.ok(!existsSync(path))
+  const {file,base}=run(['progress','--file','example/App.wv'])
+  const r=run(['resume','--patch'],JSON.stringify({file,base,from:'Новый сайт',to:'Справка'}))
+  assert.equal(r.phase,'done')
+  assert.ok(existsSync(path))
+  assert.equal(run(['resume']).phase,'done')
+  run(['rollback',q.id])
+  assert.ok(!existsSync(path))
 })

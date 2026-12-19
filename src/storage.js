@@ -1,4 +1,4 @@
-import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,lstatSync,readdirSync,rmSync,realpathSync} from 'node:fs'
+import {renameSync,readFileSync,writeFileSync,mkdirSync,mkdtempSync,lstatSync,readdirSync,rmSync,realpathSync} from 'node:fs'
 import {randomBytes,createCipheriv,createDecipheriv,randomUUID} from 'node:crypto'
 import {isAbsolute,dirname,join,relative,sep} from 'node:path'
 import {privateDir} from './agent-state.js'
@@ -45,11 +45,24 @@ export async function manage(cmd,args){
       return {ok:true}
     }
     if(op==='list')return {ok:true,refs:readdirSync(dir).filter(f=>f.endsWith('.secret')).map(f=>'vault:'+f.slice(0,-7))}
-    if(op!=='put'||!/^([a-z][a-z0-9_-]{0,47})$/.test(name||''))throw Error('Expected vault put NAME and stdin')
+    if(!['put','rotate'].includes(op)||!/^([a-z][a-z0-9_-]{0,47})$/.test(name||''))throw Error('Expected vault put NAME and stdin')
     const bytes=readFileSync(0)
     if(!bytes.length||bytes.length>65536)throw Error('Invalid secret size')
-    writeFileSync(join(dir,name+'.secret'),seal(bytes,master(),'vault:'+name),{flag:'wx',mode:0o600})
+    const file=join(dir,name+'.secret'),keyBytes=master()
+    if(op==='rotate'){
+      if(!lstatSync(file).isFile())throw Error('Expected existing secret')
+      unseal(readFileSync(file),keyBytes,'vault:'+name)
+    }
+    const dest=op==='rotate'?file+'.'+randomUUID():file
+    writeFileSync(dest,seal(bytes,keyBytes,'vault:'+name),{flag:'wx',mode:0o600})
+    if(dest!==file)renameSync(dest,file)
     return {ok:true,ref:'vault:'+name}
+  }
+  if(op==='drill'){
+    const ids=readdirSync(dir).filter(f=>/^[a-f0-9-]{36}\.wvdb$/.test(f)).map(f=>f.slice(0,-5))
+    const failed=[]
+    for(const id of ids)try{await manage('backup',['verify',id])}catch{failed.push(id)}
+    return {ok:ids.length>0&&!failed.length,checked:ids.length,failed}
   }
   const {backup,DatabaseSync}=await import('node:sqlite')
   const id=op==='create'?randomUUID():name
